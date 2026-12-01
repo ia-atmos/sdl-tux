@@ -6,7 +6,7 @@
 ;;      LEVEL   /levels/world1/journey_begins.stl, or tst/levels/empty.stl
 ;;      INPUT   "tick:control:value,...": "50:right:1,150:jump:1,170:jump:0"
 
-include "../game/session.atm"
+import "../game/session.atm"
 
 val path, ticks, input = ...
 

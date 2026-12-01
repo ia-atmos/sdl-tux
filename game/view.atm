@@ -8,8 +8,12 @@
 ;; The images come from the data of the official game:
 ;; $TUX_ASSETS (default: ../official/supertux/data).
 
-```:prelude.c
+```:prelude.h
 #include "game/draw.h"
+```
+
+```:prelude.c
+#include "game/draw_vars.c"
 ```
 
 pin view = [

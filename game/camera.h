@@ -31,8 +31,8 @@ typedef struct TcCamera {
 
 /* `static Vector last_player_pos` of update_scroll_normal: initialized at
  * the first call of the program, and kept from then on. */
-static TxVec tc_last_player_pos;
-static int   tc_last_player_pos_init = 0;
+extern TxVec tc_last_player_pos;
+extern int   tc_last_player_pos_init;
 
 /* math::clamp */
 static inline float tc_clamp (float val, float min, float max) {

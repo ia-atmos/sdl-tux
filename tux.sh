@@ -11,10 +11,10 @@ ATMOS=${ATMOS:-$ROOT/../lang/atmos}
 export ATMOS_FLOAT=32       # reals are 32-bit floats, as in the original
 BIN=$ROOT/out/tux
 cd "$ROOT"
-if [ ! -x "$BIN" ] || [ -n "$(find game ../env-sdl/sdl.atm -newer "$BIN" 2>/dev/null)" ]; then
+if [ ! -x "$BIN" ] || [ -n "$(find game ../env-sdl/env.atm ../env-sdl/env.cfg -newer "$BIN" 2>/dev/null)" ]; then
     mkdir -p out
     ATMOS_CFLAGS="${ATMOS_CFLAGS:--O2} -I$ROOT" \
-    ATMOS_LDFLAGS="-lSDL2 -lSDL2_image -lSDL2_ttf -lSDL2_mixer -lm" \
-        "$ATMOS" -o "$BIN" game/main.atm || exit 1
+    ATMOS_LDFLAGS="-lm" \
+        "$ATMOS" --env="$ROOT/../env-sdl/" -o "$BIN" game/main.atm || exit 1
 fi
 exec "$BIN" "$@"

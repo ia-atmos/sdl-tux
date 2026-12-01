@@ -9,12 +9,16 @@
 ;;
 ;;      :stepped
 
-```:prelude.c
+```:prelude.h
 #include "game/tux.h"
 ```
 
-include "data.atm"
-include "script.atm"
+```:prelude.c
+#include "game/tux_vars.c"
+```
+
+import "data.atm"
+import "script.atm"
 
 ;; The controls, in the order of the original (`Control`).
 pin CONTROLS = [left=0, right=1, up=2, down=3, jump=4, action=5, item=6,
@@ -131,7 +135,7 @@ func step_dt () {
     `:number tg_dt`
 }
 
-include "sprites.atm"
+import "sprites.atm"
 
 ;; A field of the data of an object of a tile, a string of the original:
 ;; `(sprite "images/x.sprite") (data 1)` -> "images/x.sprite", 1.
@@ -862,7 +866,7 @@ task EndSequenceWalk (life) {
     }
 }
 
-include "badguy.atm"
+import "badguy.atm"
 
 ;; A life in a level: from the spawn of Tux to his death (`:dead`).
 ;; (`GameSession::restart_level` up to the next one.)

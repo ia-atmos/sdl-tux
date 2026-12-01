@@ -11,9 +11,8 @@
 ;; With `TUX_TRACE=1`, it prints the trace of the player after each step,
 ;; as the official game does (tools/bench/README.md).
 
-include "../../env-sdl/sdl.atm"
-include "session.atm"
-include "view.atm"
+import "session.atm"
+import "view.atm"
 
 ;; The keys of the original (`KeyboardConfig`), by the name of the scancode.
 pin KEYS = [

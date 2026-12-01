@@ -10,71 +10,71 @@
 #include "camera.h"
 #include "random.h"
 
-static TxSector     tg_sec;
-static TxPlayer     tg_tux;
-static TxController tg_ctl;
-static TxPlayerHost tg_host;
-static long         tg_tick;
-static TcCamera     tg_cam;
+extern TxSector     tg_sec;
+extern TxPlayer     tg_tux;
+extern TxController tg_ctl;
+extern TxPlayerHost tg_host;
+extern long         tg_tick;
+extern TcCamera     tg_cam;
 
 /* More hooks of the player, from the view, if any (the sprite). */
-static void (*tg_extra_hooks) (TxPlayerHost* h);
-static int          tg_trace_camera;    /* TUX_TRACE_CAMERA: the lines `C` */
-static uint8_t*     tg_objtile;     /* by tile id: the tile becomes an object */
+extern void (*tg_extra_hooks) (TxPlayerHost* h);
+extern int          tg_trace_camera;  /* TUX_TRACE_CAMERA: the lines `C` */
+extern uint8_t*     tg_objtile;  /* by tile id: the tile becomes an object */
 
 /* The objects of the sector that are tasks in Atmos, by id (from 1; the
  * player is 0). As in the original, an object that is created enters
  * the collisions at the end of the step, and one that is removed is not
  * valid at once and leaves at the end of the step. */
-static TxObj** tg_objs;
-static int     tg_objs_n;
-static int     tg_objs_cap;
+extern TxObj** tg_objs;
+extern int     tg_objs_n;
+extern int     tg_objs_cap;
 
 /* The function of the game that receives a collision of an object:
  * f(self, other, hit) -> response, with `hit` as the bits TG_HIT_*. */
-static AVal    tg_dispatch;
-static AStatus tg_cb_st;
+extern AVal    tg_dispatch;
+extern AStatus tg_cb_st;
 
 /* `ScreenManager::m_speed`: 0.5 in the end sequence. The length of a
  * step is `seconds_per_step * m_speed * speed_multiplier`. */
-static float tg_speed = 1.0f;
-static float tg_dt;
+extern float tg_speed;
+extern float tg_dt;
 
 /* The end sequence that walks (`EndSequenceWalk`): its controller, its
  * timer, and the last position of the player. */
-static TxController tg_end_ctl;
-static TxTimer      tg_end_timer;
-static float        tg_end_last_x;
-static int          tg_end_stopped;     /* stop_tux: the player stops */
+extern TxController tg_end_ctl;
+extern TxTimer      tg_end_timer;
+extern float        tg_end_last_x;
+extern int          tg_end_stopped;  /* stop_tux: the player stops */
 
 /* The function of the game that starts a sequence: f(seq) (TX_SEQ_*). */
-static AVal tg_sequence;
+extern AVal tg_sequence;
 
 /* The kind of each object, for the player (TX_OTHER_*), by id. */
-static int*    tg_kinds;
+extern int*    tg_kinds;
 
 /* The badguys (game/badguy.atm), by the id of their object, for the
  * trace: their uid (0: not a badguy), class, state and direction; and
  * m_detected_slope of might_fall. */
-static uint32_t* tg_bg_uid;
-static char    (*tg_bg_cls)[24];
-static int*      tg_bg_state;
-static int*      tg_bg_dir;             /* TX_DIR_* */
-static int*      tg_bg_slope;           /* m_detected_slope of might_fall */
-static uint8_t*  tg_bg_portable;        /* the player can grab it now */
-static int       tg_bg_cap;
+extern uint32_t* tg_bg_uid;
+extern char    (*tg_bg_cls)[24];
+extern int*      tg_bg_state;
+extern int*      tg_bg_dir;  /* TX_DIR_* */
+extern int*      tg_bg_slope;  /* m_detected_slope of might_fall */
+extern uint8_t*  tg_bg_portable;  /* the player can grab it now */
+extern int       tg_bg_cap;
 
 /* The physic of each object, by id, for the objects that move by it. */
-static TxPhysic* tg_physs;
+extern TxPhysic* tg_physs;
 
 /* The function of the game that receives a collision of an object with
  * the solid tiles and the static objects: f(self, hit), with `hit` as the
  * bits TG_HIT_*, and TG_HIT_FLAT when the slope normal has no x. */
-static AVal    tg_solid;
+extern AVal    tg_solid;
 
 /* The function of the game that receives an event that the player gives
  * to an object: f(id, event), as `TriggerBase::event` (TX_EVENT_*). */
-static AVal    tg_trigger;
+extern AVal    tg_trigger;
 
 enum { TG_HIT_LEFT=1, TG_HIT_RIGHT=2, TG_HIT_TOP=4, TG_HIT_BOTTOM=8, TG_HIT_CRUSH=16, TG_HIT_FLAT=32 };
 
@@ -105,7 +105,7 @@ static void tg_on_solid (TxObj* self, const TxHit* hit) {
     }
 }
 
-static AVal tg_tile;     /* f(self, attributes): a tile touched by an object */
+extern AVal tg_tile;  /* f(self, attributes): a tile touched by an object */
 
 static void tg_on_tile (TxObj* self, uint32_t attrs) {
     if (self->user == &tg_tux) {
@@ -170,12 +170,12 @@ static void tg_on_trigger (void* user, TxObj* other, int event) {
 
 /* `graphicsRandom`: seeded once, at the start of the game, with
  * TUX_GSEED, or else with the time, as the original. */
-static TrRandom tg_grand;
-static int      tg_grand_ready;
+extern TrRandom tg_grand;
+extern int      tg_grand_ready;
 
 /* `gameRandom`: seeded once, at the start of the game, with TUX_SEED
  * (the random seed of the configuration), or else with the time. */
-static TrRandom tg_rand;
+extern TrRandom tg_rand;
 
 static void tg_grand_init (void) {
     if (!tg_grand_ready) {
@@ -407,8 +407,8 @@ typedef struct TgLook {
     float dx;                       /* added to the position (a shake) */
     float born;                     /* the game time of its creation */
 } TgLook;
-static TgLook* tg_looks;
-static int     tg_looks_n, tg_looks_cap;
+extern TgLook* tg_looks;
+extern int     tg_looks_n, tg_looks_cap;
 
 static int tg_look_new (const char* sprite, float x, float y, int layer) {
     if (tg_looks_n == tg_looks_cap) {
@@ -451,9 +451,9 @@ static int tg_cam_contains (float x, float y) {
 
 /* The trace of the badguys: their uid, class, state and direction, by
  * the id of their object (uid 0: not a badguy). */
-static FILE*     tg_trace_out;          /* the trace, if any */
-static int       tg_trace_objs;         /* TUX_TRACE_OBJS: the lines `B` */
-static int       tg_foremost;           /* Sector::get_foremost_opaque_layer, from the view */
+extern FILE*     tg_trace_out;  /* the trace, if any */
+extern int       tg_trace_objs;  /* TUX_TRACE_OBJS: the lines `B` */
+extern int       tg_foremost;  /* Sector::get_foremost_opaque_layer, from the view */
 
 static void tg_bg_new (int id, uint32_t uid, const char* cls, int dir) {
     if (id >= tg_bg_cap) {
@@ -576,7 +576,7 @@ static int tg_ice_free_below (int id) {
 /* The portable objects (Portable): the player finds one to grab, and grabs
  * and releases it, through the game (f(op, id, x, y, dir): op 1 grab at
  * x, y, op 2 ungrab). */
-static AVal tg_portable_cb;
+extern AVal tg_portable_cb;
 
 static TxObj* tg_on_find_portable (void* user, TxVec pos) {
     (void) user;
@@ -645,9 +645,9 @@ static int tg_bsnow_free_side (int id, int dir) {
  * that it sees, with the speed it gives each one: their ids (0, the
  * player), the speed and the distance. */
 #define TG_NEAR_MAX 1024
-static int   tg_near_n;
-static int   tg_near_id[TG_NEAR_MAX];
-static float tg_near_ax[TG_NEAR_MAX], tg_near_ay[TG_NEAR_MAX], tg_near_d[TG_NEAR_MAX];
+extern int   tg_near_n;
+extern int   tg_near_id[TG_NEAR_MAX];
+extern float tg_near_ax[TG_NEAR_MAX], tg_near_ay[TG_NEAR_MAX], tg_near_d[TG_NEAR_MAX];
 
 static void tg_explosion_near (int id, float push_strength, int short_fuse) {
     static TxObj* buf[TG_NEAR_MAX];
@@ -858,8 +858,8 @@ static void tg_map (AVal tiles, int w, int h) {
 /* `Sector::convert_tiles2gameobject`: the next tile of a solid tilemap
  * that is an object (`tg_objtile[id]` is set), column by column. The
  * tile is removed, and its id and position are returned; 0 at the end. */
-static int tg_conv_map, tg_conv_x, tg_conv_y;
-static float tg_conv_px, tg_conv_py;
+extern int tg_conv_map, tg_conv_x, tg_conv_y;
+extern float tg_conv_px, tg_conv_py;
 
 static void tg_convert_start (void) {
     tg_conv_map = tg_conv_x = tg_conv_y = 0;

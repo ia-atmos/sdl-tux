@@ -12,10 +12,10 @@
 #ifndef TP_TUXDRAW_H
 #define TP_TUXDRAW_H
 
-static TsData   tp_data;            /* images/creatures/tux/tux.sprite */
-static TsSprite tp_sprite;
-static int      tp_ready;
-static int      tp_layer_dying;     /* Sector::get_foremost_opaque_layer() + 1 */
+extern TsData   tp_data;  /* images/creatures/tux/tux.sprite */
+extern TsSprite tp_sprite;
+extern int      tp_ready;
+extern int      tp_layer_dying;  /* Sector::get_foremost_opaque_layer() + 1 */
 
 static const char* TP_IDLE_STAGES[] = { "stand", "scratch", "idle" };
 #define TP_IDLE_N 3

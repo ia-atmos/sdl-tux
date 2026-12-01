@@ -20,16 +20,16 @@ typedef struct TdFrame { int img; int sx, sy, w, h; } TdFrame;
 /* A tile: its frames, and the frames per second of its animation. */
 typedef struct TdTile { int first, n; float fps; } TdTile;
 
-static TdFrame* td_frames;
-static int      td_frames_n, td_frames_cap;
-static TdTile*  td_tiles;           /* by id */
-static int      td_tiles_n;
-static uint8_t* td_used;            /* by id: the tile is in a tilemap of the sector */
+extern TdFrame* td_frames;
+extern int      td_frames_n, td_frames_cap;
+extern TdTile*  td_tiles;  /* by id */
+extern int      td_tiles_n;
+extern uint8_t* td_used;  /* by id: the tile is in a tilemap of the sector */
 
 /* The images, by index: the values of the program, which keeps them
  * alive in a pinned table. */
-static AVal*    td_imgs;
-static int      td_imgs_n;
+extern AVal*    td_imgs;
+extern int      td_imgs_n;
 
 /* A tilemap to draw. */
 typedef struct TdMap {
@@ -65,19 +65,19 @@ enum { TD_NO_ALIGNMENT=0, TD_LEFT_ALIGNMENT, TD_RIGHT_ALIGNMENT, TD_TOP_ALIGNMEN
 enum { TD_MAP=0, TD_GRADIENT=1, TD_BACKGROUND=2, TD_PLAYER=3, TD_SPRITE=4, TD_LOOK=5 };
 typedef struct TdItem { int kind, index, layer, order; } TdItem;
 
-static TdMap*      td_maps;      static int td_maps_n, td_maps_cap;
-static TdGradient* td_grads;     static int td_grads_n, td_grads_cap;
-static TdBackground* td_bgs;     static int td_bgs_n, td_bgs_cap;
-static TdItem*     td_items;     static int td_items_n, td_items_cap;
-static TdItem*     td_sorted;    static int td_sorted_cap;
-static int         td_order;     /* the order of the next object */
+extern TdMap*      td_maps;      extern int td_maps_n, td_maps_cap;
+extern TdGradient* td_grads;     extern int td_grads_n, td_grads_cap;
+extern TdBackground* td_bgs;     extern int td_bgs_n, td_bgs_cap;
+extern TdItem*     td_items;     extern int td_items_n, td_items_cap;
+extern TdItem*     td_sorted;    extern int td_sorted_cap;
+extern int         td_order;  /* the order of the next object */
 
 #include "sprite.h"
 #include "tuxdraw.h"
 
 /* An object drawn as a sprite at a position (a decal). */
 typedef struct TdSprite { TsSprite s; TxVec pos; } TdSprite;
-static TdSprite* td_sprs; static int td_sprs_n, td_sprs_cap;
+extern TdSprite* td_sprs; extern int td_sprs_n, td_sprs_cap;
 
 /* The sprites of the looks of the objects (game/tux.h), by index: a look
  * is bound to the data of its sprite once, and has the order of its
@@ -85,8 +85,8 @@ static TdSprite* td_sprs; static int td_sprs_n, td_sprs_cap;
  * built, in the order of the level (`td_look_level`); the others, when
  * they are bound. */
 typedef struct TdLook { TsSprite s; int bound; int order; } TdLook;
-static TdLook* td_looks; static int td_looks_cap;
-static int     td_looks_level;      /* the looks of the level that have an order */
+extern TdLook* td_looks; extern int td_looks_cap;
+extern int     td_looks_level;  /* the looks of the level that have an order */
 
 #define TD_PUSH(arr, n, cap) do { \
     if ((n) == (cap)) { (cap) = (cap) ? (cap)*2 : 16; (arr) = realloc((arr), (cap)*sizeof(*(arr))); } \

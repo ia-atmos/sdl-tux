@@ -8,6 +8,7 @@
    set it again). */
 #include <stdio.h>
 #include "player.h"
+float tx_game_time;     /* declared extern by player.h */
 
 #define W 400
 #define H 20

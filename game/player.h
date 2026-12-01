@@ -231,7 +231,7 @@
 /* The host advances it as ScreenManager does: `g_game_time += dtime;` once  */
 /* per logical step, before the input and the game logic of that step.       */
 /* ------------------------------------------------------------------------ */
-static float tx_game_time;
+extern float tx_game_time;
 
 /* ------------------------------------------------------------------------ */
 /* math/util.hpp, math/vector.hpp                                            */
