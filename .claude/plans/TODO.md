@@ -66,6 +66,8 @@ change).
 | 27 | Excerpt, bad (the `@name` rewrite, 2026-11-26): `game/badguy.atm:254` and 17 more, `DIR_NAME@(b.dir)`: the direction is an integer enum carried from C, mapped to its name by a table. With the direction as a tag (`:left`/`:right`), the table and the parentheses go away | | shown |
 | 28 | Excerpt, idiomatic (idioms of IDIOMS.md, 2026-11-26): `game/session.atm:737`, the methods of Tux for the scripts as lambdas, `get_velocity_x = \{ `:number tg_tux.physic.vx` }` | | shown |
 | 29 | Excerpt, bad (idioms of IDIOMS.md, 2026-11-26): `game/session.atm:265`, `ifs { hitter == true => ... ; hitter => ... }`: `hitter` is `true` (the player), a number (the middle x of an explosion), or nil, a union told apart by `== true`; each branch is a line of C. Better in the port: a tag or a table (`:player` / `[x=cx]`) with a `match`, and the angle of the look in Atmos | | shown |
+| 30 | Excerpt, idiomatic (the include plan, 2026-12-01): `game/session.atm:16`, `import "data.atm"`: the files of the game are modules | | shown |
+| 31 | Excerpt, bad (the include plan, 2026-12-01): `game/session.atm:12`, a `:prelude.h` with `#include "game/tux.h"` and a `:prelude.c` with `#include "game/tux_vars.c"`: the state of the game is still C, so every module must see its declarations and one must define it. It goes away with #25 | | shown |
 
 The details of each item follow, by its old id.
 
