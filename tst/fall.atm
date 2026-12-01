@@ -8,7 +8,7 @@
 
 include "../game/data.atm"
 
-```:prelude
+```:prelude.c
 #include "game/coll.h"
 
 static TxSector  tf_sec;

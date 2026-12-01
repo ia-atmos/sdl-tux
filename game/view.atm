@@ -8,7 +8,7 @@
 ;; The images come from the data of the official game:
 ;; $TUX_ASSETS (default: ../official/supertux/data).
 
-```:prelude
+```:prelude.c
 #include "game/draw.h"
 ```
 

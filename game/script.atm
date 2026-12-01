@@ -31,7 +31,7 @@
 ;; as an error ends its thread in the original, and is reported on the
 ;; standard error.
 
-```:prelude
+```:prelude.c
 static AVal tg_wakeup (double secs) {
     float t = tx_game_time + (float) secs;
     return a_num((double) t);

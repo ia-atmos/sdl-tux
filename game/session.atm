@@ -9,7 +9,7 @@
 ;;
 ;;      :stepped
 
-```:prelude
+```:prelude.c
 #include "game/tux.h"
 ```
 

@@ -75,7 +75,7 @@ pin session = spawn Session(path)
 
 ;; `ScreenManager::loop_iter`: the time of the frames in steps. In the test
 ;; mode, one step per frame.
-```:prelude
+```:prelude.c
 static float tg_elapsed;
 static int tg_steps (double us) {
     const float sps = 1.0f / (1000.0f / 15.0f);
@@ -99,5 +99,5 @@ loop e on :frame {
         emit :step (input.keys)
         set input.keys = []
     }
-    until atmos.status(session) == :dead
+    until session ?? :xtask.dead
 }
