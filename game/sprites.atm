@@ -2,10 +2,6 @@
 ;; actions, and their animation, which ends some behaviors in the original
 ;; (`Sprite::animation_done`); and the timers of the original.
 
-```:prelude.c
-#include "game/tux.h"
-```
-
 val D = import "data.atm"
 val data = D.data
 
