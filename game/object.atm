@@ -12,8 +12,6 @@
 ```
 
 val SP = import "sprites.atm"
-val game_time, sprite_box = SP.game_time, SP.sprite_box
-val anim_new, anim_set, anim_update, anim_done = SP.anim_new, SP.anim_set, SP.anim_update, SP.anim_done
 
 ;; The collision groups and the responses to a collision, as in the
 ;; original.
@@ -99,7 +97,7 @@ func step_dt () {
 ;; rises, and fades out. It is only seen; it does not collide.
 ;; (`BouncyCoin`)
 task BouncyCoin (x, y, emerge, sprite) {
-    val t0 = game_time()
+    val t0 = SP.game_time()
     var py = y
     var emerge_distance = if emerge => 32 => 0     ;; the height of its sprite
     val l = look_new(sprite, x, y, LAYER_OBJECTS - 5)
@@ -109,7 +107,7 @@ task BouncyCoin (x, y, emerge, sprite) {
     ;; `BouncyCoin::draw`: its layer, and its alpha
     val func look () {
         val layer = if emerge_distance > 0 => LAYER_OBJECTS - 5 => LAYER_OBJECTS + 5
-        val time_left = 0.5 - (game_time() - t0)
+        val time_left = 0.5 - (SP.game_time() - t0)
         val alpha = if time_left < 0.2 => time_left / 0.2 => 1
         `tg_looks[$l.u.i].y = (float) a_dbl($py);`
         `tg_looks[$l.u.i].layer = (int) $layer.u.i;`
@@ -122,7 +120,7 @@ task BouncyCoin (x, y, emerge, sprite) {
         val dist = -200 * step_dt()
         set py += dist
         set emerge_distance += dist
-        until (game_time() - t0) >= 0.5
+        until (SP.game_time() - t0) >= 0.5
         look()
     }
 }
@@ -181,7 +179,7 @@ task HeavyCoin (life, objs, x, y, vx) {
 ;; action ends (once), or it leaves the view of the camera. `x`, `y` is the
 ;; middle of the hitbox of the action (`ANCHOR_MIDDLE`).
 task SpriteParticle (sprite, action, x, y, vx, vy, ax, ay, layer) {
-    val box = sprite_box(sprite, action)
+    val box = SP.sprite_box(sprite, action)
     var px = x - (box@0 + (((box@0 + box@2) - box@0) / 2))
     var py = y - (box@1 + (((box@1 + box@3) - box@1) / 2))
     var vx_, vy_ = vx, vy
@@ -190,13 +188,13 @@ task SpriteParticle (sprite, action, x, y, vx, vy, ax, ay, layer) {
     defer {
         `tg_look_del($l.u.i);`
     }
-    pin a = anim_new()
-    anim_set(a, sprite, action, 1)
+    pin a = SP.anim_new()
+    SP.anim_set(a, sprite, action, 1)
     set a.loops = 1                     ;; `set_animation_loops(1)`
     await :flush
     loop {
         await :update
-        until anim_done(a)
+        until SP.anim_done(a)
         val dt = step_dt()
         set px += vx_ * dt
         set py += vy_ * dt
@@ -206,7 +204,7 @@ task SpriteParticle (sprite, action, x, y, vx, vy, ax, ay, layer) {
         `tg_looks[$l.u.i].x = (float) a_dbl($px);`
         `tg_looks[$l.u.i].y = (float) a_dbl($py);`
         ;; the sprite advances when it is drawn, after the step
-        anim_update(a)
+        SP.anim_update(a)
     }
 }
 

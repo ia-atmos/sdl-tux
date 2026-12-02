@@ -69,7 +69,7 @@ change).
 | 30 | Excerpt, idiomatic (the include plan, 2026-12-01): `game/session.atm:16`, `import "data.atm"`: the files of the game are modules | | shown |
 | 31 | Excerpt, bad (the include plan, 2026-12-01): `game/session.atm:12`, a `:prelude.h` with `#include "game/tux.h"` and a `:prelude.c` with `#include "game/tux_vars.c"`: the state of the game is still C, so every module must see its declarations and one must define it. It goes away with #25 | | shown |
 | 32 | Excerpt, idiomatic (closed modules, 2026-12-02): `game/view.atm:21`, `val BADGUYS = (import "badguy.atm").BADGUYS`: a module takes the one name it needs | | shown |
-| 33 | Excerpt, bad (closed modules, 2026-12-02): `game/session.atm:12`, eleven lines that copy names out of the export tables (`val COL, HIT, PLAYER, KIND, EVENT = O.COL, O.HIT, ...`), each name written twice, and the export tables repeat them again; a missing one fails only at run time. Better: an import that binds the fields it names (a destructuring `val [COL, HIT] = import ...`), or fewer, larger names (`O.HIT`) | | shown |
+| 33 | Excerpt, bad (closed modules, 2026-12-02): `game/session.atm:12`, eleven lines that copy names out of the export tables (`val COL, HIT, PLAYER, KIND, EVENT = O.COL, O.HIT, ...`), each name written twice, and the export tables repeat them again; a missing one fails only at run time. Better: an import that binds the fields it names (a destructuring `val [COL, HIT] = import ...`), or fewer, larger names (`O.HIT`) Corrected by the author ("Pq não usar O.*? Fica mais claro"): the names go by their module, `O.HIT`, `SP.timer_start`, `B.BadGuy`; rule sent to `atmos` | | done |
 
 The details of each item follow, by its old id.
 

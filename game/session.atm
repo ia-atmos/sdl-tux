@@ -12,15 +12,8 @@
 val data   = (import "data.atm").data
 val script = (import "script.atm").script
 val SP = import "sprites.atm"
-val game_time, sprite_box = SP.game_time, SP.sprite_box
-val anim_new, anim_set, anim_update, anim_done = SP.anim_new, SP.anim_set, SP.anim_update, SP.anim_done
 val O = import "object.atm"
-val COL, HIT, PLAYER, KIND, EVENT = O.COL, O.HIT, O.PLAYER, O.KIND, O.EVENT
-val obj_new, look_new, status, LAYER_OBJECTS, step_dt = O.obj_new, O.look_new, O.status, O.LAYER_OBJECTS, O.step_dt
-val map_offset = O.map_offset
-val BouncyCoin, HeavyCoin, SpriteParticle = O.BouncyCoin, O.HeavyCoin, O.SpriteParticle
-val BG = import "badguy.atm"
-val BADGUYS, BadGuy, Explosion, uid_of = BG.BADGUYS, BG.BadGuy, BG.Explosion, BG.uid_of
+val B = import "badguy.atm"
 
 ;; The controls, in the order of the original (`Control`).
 pin CONTROLS = [left=0, right=1, up=2, down=3, jump=4, action=5, item=6,
@@ -33,21 +26,21 @@ pin SEQS = [endsequence=SEQ.END, stoptux=SEQ.STOPTUX, fireworks=SEQ.FIREWORKS]
 ;; A coin: waits for the player, and is collected: it leaves a coin that
 ;; rises. (`Coin`)
 task Coin (life, objs, x, y) {
-    val id = obj_new(x, y, 32, 32, COL.TOUCHABLE, KIND.OTHER)
+    val id = O.obj_new(x, y, 32, 32, O.COL.TOUCHABLE, O.KIND.OTHER)
     val sprite = "images/objects/coin/coin.sprite"
-    val l = look_new(sprite, x, y, LAYER_OBJECTS - 1)
+    val l = O.look_new(sprite, x, y, O.LAYER_OBJECTS - 1)
     `tg_looks[$l.u.i].obj = $id.u.i;`
-    set pub = [resp=HIT.ABORT]
+    set pub = [resp=O.HIT.ABORT]
     set life.byid@id = task
     defer {
         set life.byid@id = nil
         `tg_obj_del($id.u.i);`
         `tg_look_del($l.u.i);`
     }
-    await :hit until (it@0 == PLAYER) && `:boolean tg_touches_player($id.u.i, -0.1f)`
-    set status.coins = math.min(status.coins + 1, 9999)
+    await :hit until (it@0 == O.PLAYER) && `:boolean tg_touches_player($id.u.i, -0.1f)`
+    set O.status.coins = math.min(O.status.coins + 1, 9999)
     val px, py = `:number tg_objs[$id.u.i-1]->bbox.x1`, `:number tg_objs[$id.u.i-1]->bbox.y1`
-    spawn @objs BouncyCoin(px, py, false, sprite)
+    spawn @objs O.BouncyCoin(px, py, false, sprite)
 }
 
 ;; The bonus of the player, as in the original (`BonusType`).
@@ -80,8 +73,8 @@ pin BONUS_HITS = [orange=3, purple=5]
 ;; hits from below, and that bounces when hit. Its state is the table `b`:
 ;; its id, its look, and its bounce.
 func block_new (life, task_, x, y, h, sprite) {
-    val id = obj_new(x, y, 32, h, COL.STATIC, KIND.OTHER)
-    val l = look_new(sprite, x, y, LAYER_OBJECTS + 1)
+    val id = O.obj_new(x, y, 32, h, O.COL.STATIC, O.KIND.OTHER)
+    val l = O.look_new(sprite, x, y, O.LAYER_OBJECTS + 1)
     `tg_looks[$l.u.i].obj = $id.u.i;`
     set life.byid@id = task_
     [id=id, l=l, original_y=-1, bouncing=false, breaking=false, dir=0]
@@ -126,7 +119,7 @@ task Block (b) {
     loop {
         await :update
         if b.bouncing {
-            val dt = step_dt()
+            val dt = O.step_dt()
             val offset = b.original_y - `:number tg_obj_y($id.u.i)`
             ifs {
                 offset > 8 => {
@@ -153,7 +146,7 @@ task Block (b) {
 ;; What a block does to another object that touches it while it bounces
 ;; (`Block::collision`): an egg above it jumps.
 func block_other (life, b, other, bits) {
-    if b.bouncing && ((bits & HIT.SIDES) != 0) {
+    if b.bouncing && ((bits & O.HIT.SIDES) != 0) {
         val t = life.byid@other
         val id = b.id
         if t && `:boolean tx_rect_bottom(&tg_objs[$other.u.i-1]->bbox) < tx_rect_top(&tg_objs[$id.u.i-1]->bbox) + TX_SHIFT_DELTA` {
@@ -171,7 +164,7 @@ func block_other (life, b, other, bits) {
 func block_broken_by (life, b, other, bits) {
     val t = life.byid@other
     val id = b.id
-    t && (t.pub.kind == :badguy) && t.pub.can_break && ((bits & HIT.SIDES) != 0) &&
+    t && (t.pub.kind == :badguy) && t.pub.can_break && ((bits & O.HIT.SIDES) != 0) &&
         `:boolean tx_rect_bottom(&tg_objs[$other.u.i-1]->bbox) > tx_rect_top(&tg_objs[$id.u.i-1]->bbox) + TX_SHIFT_DELTA`
 }
 
@@ -191,7 +184,7 @@ task Riser (ls) {
     await :flush
     loop {
         await :update
-        set offset += 50 * step_dt()
+        set offset += 50 * O.step_dt()
         until offset > 32
         move()
     }
@@ -205,8 +198,8 @@ task Riser (ls) {
 task GrowUp (life, x, y, left) {
     val sprite = "images/powerups/egg/egg.sprite"
     val px, py = x, y - 32
-    val l  = look_new(sprite, px, py, LAYER_OBJECTS)
-    val sh = look_new(sprite, px, py, LAYER_OBJECTS)
+    val l  = O.look_new(sprite, px, py, O.LAYER_OBJECTS)
+    val sh = O.look_new(sprite, px, py, O.LAYER_OBJECTS)
     `tg_look_action($sh.u.i, "shadow");`
     `tg_looks[$l.u.i].angle = (float) a_dbl($px) * 360.0f / (32.0f * 3.14159265358979323846f);`
     defer {
@@ -215,11 +208,11 @@ task GrowUp (life, x, y, left) {
     }
     await Riser([l, sh])
 
-    val id = obj_new(px, py, 32, 32, COL.MOVING, KIND.OTHER)
+    val id = O.obj_new(px, py, 32, 32, O.COL.MOVING, O.KIND.OTHER)
     `tg_looks[$l.u.i].obj = $id.u.i;`
     `tg_looks[$sh.u.i].obj = $id.u.i;`
     `TG_PHYS($id.u.i).vx = a_truthy($left) ? -100.0f : 100.0f;`
-    set pub = [resp=HIT.FORCE, kind=:growup]
+    set pub = [resp=O.HIT.FORCE, kind=:growup]
     set life.byid@id = task
     defer {
         set life.byid@id = nil
@@ -228,15 +221,15 @@ task GrowUp (life, x, y, left) {
 
     ;; `GrowUp::collision_solid`
     val func solid (bits) {
-        if (bits & HIT.TOP) != 0 {
+        if (bits & O.HIT.TOP) != 0 {
             `TG_PHYS($id.u.i).vy = 0;`
         }
-        if ((bits & HIT.BOTTOM) != 0) && `:boolean TG_PHYS($id.u.i).vy > 0` {
+        if ((bits & O.HIT.BOTTOM) != 0) && `:boolean TG_PHYS($id.u.i).vy > 0` {
             `TG_PHYS($id.u.i).vy = 0;`
         }
         val vx = `:number TG_PHYS($id.u.i).vx`
-        if ((bits & HIT.FLAT) != 0) &&
-           ((((bits & HIT.LEFT) != 0) && (vx < 0)) || (((bits & HIT.RIGHT) != 0) && (vx > 0)))
+        if ((bits & O.HIT.FLAT) != 0) &&
+           ((((bits & O.HIT.LEFT) != 0) && (vx < 0)) || (((bits & O.HIT.RIGHT) != 0) && (vx > 0)))
         {
             `TG_PHYS($id.u.i).vx = -TG_PHYS($id.u.i).vx;`
             `TG_PHYS($id.u.i).ax = -TG_PHYS($id.u.i).ax;`
@@ -250,12 +243,12 @@ task GrowUp (life, x, y, left) {
     } with {
         ;; `GrowUp::collision`
         loop e on :hit {
-            if e@0 == PLAYER {
-                set pub.resp = HIT.ABORT
+            if e@0 == O.PLAYER {
+                set pub.resp = O.HIT.ABORT
                 until `:boolean tx_player_add_bonus(&tg_tux, TX_BONUS_GROWUP, 1)`
                 solid(e@1)          ;; Tux cannot grow now
             } else {
-                set pub.resp = HIT.FORCE
+                set pub.resp = O.HIT.FORCE
             }
         }
     } with {
@@ -279,26 +272,26 @@ pin FLOWERS = [
 ;; for the player, to give him its bonus.
 task Flower (life, x, y, bonus) {
     val px, py = x, y - 32
-    val l = look_new(FLOWERS@bonus, px, py, LAYER_OBJECTS)
+    val l = O.look_new(FLOWERS@bonus, px, py, O.LAYER_OBJECTS)
     defer {
         `tg_look_del($l.u.i);`
     }
     await Riser([l])
 
-    val id = obj_new(px, py, 32, 32, COL.TOUCHABLE, KIND.OTHER)
-    set pub = [resp=HIT.ABORT, kind=:flower]
+    val id = O.obj_new(px, py, 32, 32, O.COL.TOUCHABLE, O.KIND.OTHER)
+    set pub = [resp=O.HIT.ABORT, kind=:flower]
     set life.byid@id = task
     defer {
         set life.byid@id = nil
         `tg_obj_del($id.u.i);`
     }
     loop e on :hit {
-        if e@0 == PLAYER {
-            set pub.resp = HIT.ABORT
+        if e@0 == O.PLAYER {
+            set pub.resp = O.HIT.ABORT
             until `:boolean tx_player_add_bonus(&tg_tux, (int) $bonus.u.i, 1)`
-            set pub.resp = HIT.FORCE
+            set pub.resp = O.HIT.FORCE
         } else {
-            set pub.resp = HIT.ABORT
+            set pub.resp = O.HIT.ABORT
         }
     }
 }
@@ -315,7 +308,7 @@ pin GROWS = [firegrow=BONUS.FIRE, icegrow=BONUS.ICE, airgrow=BONUS.AIR, earthgro
 ;; 32x32.
 task BonusBlock (life, objs, scripts, env, x, y, o) {
     pin b = block_new(life, task, x, y, o.h, o.sprite)
-    set pub = [resp=HIT.FORCE, kind=:block, empty=false]
+    set pub = [resp=O.HIT.FORCE, kind=:block, empty=false]
     defer {
         block_del(life, b)
     }
@@ -327,8 +320,8 @@ task BonusBlock (life, objs, scripts, env, x, y, o) {
             match o.contents {
                 "coin" => {
                     val id = b.id
-                    spawn @objs BouncyCoin(x, `:number tg_obj_y($id.u.i)`, true, "images/objects/coin/coin.sprite")
-                    set status.coins = math.min(status.coins + 1, 9999)
+                    spawn @objs O.BouncyCoin(x, `:number tg_obj_y($id.u.i)`, true, "images/objects/coin/coin.sprite")
+                    set O.status.coins = math.min(O.status.coins + 1, 9999)
                 }
                 "script" => nil
                 else => {
@@ -365,7 +358,7 @@ task BonusBlock (life, objs, scripts, env, x, y, o) {
 
     par {
         loop e on :hit {
-            if e@0 == PLAYER {
+            if e@0 == O.PLAYER {
                 val id, bits = b.id, e@1
                 val r = `:number tg_block_player($id.u.i, (int) $bits.u.i)`
                 ;; a drop (`try_drop`) of a coin opens it, as a hit
@@ -409,7 +402,7 @@ func block_break (objs, b, sprite) {
     loop _,act in ["piece1", "piece2", "piece3", "piece4", "piece5", "piece6"] {
         val vy = `:number tr_randf(&tg_grand, -400, -300)`
         val vx = `:number tr_randf(&tg_grand, -100, 100)`
-        spawn @objs SpriteParticle(sprite, act, x, y, vx, vy, 0, gravity, LAYER_OBJECTS + 1)
+        spawn @objs O.SpriteParticle(sprite, act, x, y, vx, vy, 0, gravity, O.LAYER_OBJECTS + 1)
     }
 }
 
@@ -418,7 +411,7 @@ func block_break (objs, b, sprite) {
 ;; `sprite`, and `h`, as a bonus block.
 task Brick (life, objs, x, y, o) {
     pin b = block_new(life, task, x, y, o.h, o.sprite)
-    set pub = [resp=HIT.FORCE, kind=:block]
+    set pub = [resp=O.HIT.FORCE, kind=:block]
     defer {
         block_del(life, b)
     }
@@ -432,9 +425,9 @@ task Brick (life, objs, x, y, o) {
             ifs {
                 coins > 0 => {
                     val id = b.id
-                    spawn @objs BouncyCoin(x, `:number tg_obj_y($id.u.i)`, true, "images/objects/coin/coin.sprite")
+                    spawn @objs O.BouncyCoin(x, `:number tg_obj_y($id.u.i)`, true, "images/objects/coin/coin.sprite")
                     set coins -= 1
-                    set status.coins = math.min(status.coins + 1, 9999)
+                    set O.status.coins = math.min(O.status.coins + 1, 9999)
                     if coins == 0 {
                         set empty = true
                         block_empty(b)
@@ -458,7 +451,7 @@ task Brick (life, objs, x, y, o) {
     par :any {
         loop {
             val e = await :hit
-            if e@0 == PLAYER {
+            if e@0 == O.PLAYER {
                 val id, bits = b.id, e@1
                 val r = `:number tg_block_player($id.u.i, (int) $bits.u.i)`
                 if (r & 1) != 0 {
@@ -571,9 +564,9 @@ pin TUX = [
         }
     },
     add_coins = \{
-        set status.coins = math.min(status.coins + it@0, 9999)
+        set O.status.coins = math.min(O.status.coins + it@0, 9999)
     },
-    get_coins = \{ status.coins },
+    get_coins = \{ O.status.coins },
     trigger_sequence = \{
         val seq = SEQS@(it@0)
         if seq != nil {
@@ -588,7 +581,7 @@ pin TUX = [
 ;; since the update before.
 task Touch (f) {
     loop {
-        await :hit until it@0 == PLAYER
+        await :hit until it@0 == O.PLAYER
         f()
         loop {
             await :update
@@ -596,7 +589,7 @@ task Touch (f) {
                 await :update
                 false
             } with {
-                await :hit until it@0 == PLAYER
+                await :hit until it@0 == O.PLAYER
                 true
             }
             while again
@@ -607,7 +600,7 @@ task Touch (f) {
 ;; The part of a trigger that every trigger has: its object of the
 ;; collisions, which the player touches. Gives the id.
 func trigger_new (life, o) {
-    obj_new(o.x, o.y, o.width || 32, o.height || 32, COL.TOUCHABLE, KIND.TRIGGER)
+    O.obj_new(o.x, o.y, o.width || 32, o.height || 32, O.COL.TOUCHABLE, O.KIND.TRIGGER)
 }
 
 ;; A trigger that runs a script, when the player touches it, or when he
@@ -615,13 +608,13 @@ func trigger_new (life, o) {
 ;; his own collision with it, which reaches the trigger as `:activate`.
 task ScriptTrigger (life, scripts, env, o) {
     val id = trigger_new(life, o)
-    set pub = [resp=HIT.ABORT]
+    set pub = [resp=O.HIT.ABORT]
     set life.byid@id = task
     defer {
         set life.byid@id = nil
         `tg_obj_del($id.u.i);`
     }
-    val mine = if o.button => EVENT.ACTIVATE => EVENT.TOUCH
+    val mine = if o.button => O.EVENT.ACTIVATE => O.EVENT.TOUCH
     var runs = 0
     val func event (ev) {
         if (ev == mine) && !(o.oneshot && (runs >= 1)) {
@@ -630,10 +623,10 @@ task ScriptTrigger (life, scripts, env, o) {
         }
     }
     par {
-        await Touch(\{ event(EVENT.TOUCH) })
+        await Touch(\{ event(O.EVENT.TOUCH) })
     } with {
         loop on :activate {
-            event(EVENT.ACTIVATE)
+            event(O.EVENT.ACTIVATE)
         }
     }
 }
@@ -642,7 +635,7 @@ task ScriptTrigger (life, scripts, env, o) {
 ;; the level, or the stop of Tux at its end. (`SequenceTrigger`)
 task SequenceTrigger (life, o) {
     val id = trigger_new(life, o)
-    set pub = [resp=HIT.ABORT]
+    set pub = [resp=O.HIT.ABORT]
     set life.byid@id = task
     defer {
         set life.byid@id = nil
@@ -703,7 +696,7 @@ task Life (lvl, ts, cont, n) {
             emit @t :hit [other, bits]
             t.pub.resp
         } else {
-            HIT.ABORT
+            O.HIT.ABORT
         }
     }
     `tg_dispatch = $dispatch;`
@@ -772,7 +765,7 @@ task Life (lvl, ts, cont, n) {
     pin env = [
         objects = [Tux=TUX],
         funcs   = [],
-        globals = [state=status.state],
+        globals = [state=O.status.state],
     ]
 
     var x, y
@@ -784,15 +777,15 @@ task Life (lvl, ts, cont, n) {
                 if (type(k) == :number) && (type(o) == :table) {
                     if (o.tag == :tilemap) && o.solid {
                         val w, h, tiles = o.width, o.height, o.tiles
-                        val ox, oy = map_offset(s, o)
+                        val ox, oy = O.map_offset(s, o)
                         `tg_map($tiles, $w.u.i, $h.u.i);`
                         `tg_sec.maps[tg_sec.maps_n-1]->offset = tx_vec((float) a_dbl($ox), (float) a_dbl($oy));`
                     }
                     if (o.tag == :spawnpoint) && (o.name == "main") {
                         set x, y = o.x, o.y
                     }
-                    if BADGUYS@(o.tag) {
-                        spawn @objs BadGuy(life, objs, o, BADGUYS@(o.tag), uid_of(life, k))
+                    if B.BADGUYS@(o.tag) {
+                        spawn @objs B.BadGuy(life, objs, o, B.BADGUYS@(o.tag), B.uid_of(life, k))
                     }
                     match o.tag {
                         :coin          => spawn @objs Coin(life, objs, o.x, o.y)
@@ -888,4 +881,4 @@ task Session (path) {
     }
 }
 
-[CONTROLS=CONTROLS, status=status, Session=Session]
+[CONTROLS=CONTROLS, status=O.status, Session=Session]

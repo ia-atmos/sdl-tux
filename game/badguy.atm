@@ -20,13 +20,7 @@
 val TILE   = (import "data.atm").TILE
 val script = (import "script.atm").script
 val SP = import "sprites.atm"
-val timer, timer_start, timer_check, timer_started, timer_progress = SP.timer, SP.timer_start, SP.timer_check, SP.timer_started, SP.timer_progress
-val sprite_box, sprite_hitbox = SP.sprite_box, SP.sprite_hitbox
-val anim_new, anim_set, anim_update, anim_done = SP.anim_new, SP.anim_set, SP.anim_update, SP.anim_done
 val O = import "object.atm"
-val COL, HIT, PLAYER, KIND = O.COL, O.HIT, O.PLAYER, O.KIND
-val obj_new, look_new, LAYER_OBJECTS, step_dt = O.obj_new, O.look_new, O.LAYER_OBJECTS, O.step_dt
-val HeavyCoin, SpriteParticle = O.HeavyCoin, O.SpriteParticle
 
 ;; `BadGuy::State`
 pin BG = [INIT=0, INACTIVE=1, ACTIVE=2, SQUISHED=3, FADING=4, FALLING=5]
@@ -83,23 +77,23 @@ func uid_of (life, k) {
 ;; what it touches in the first frames of its sprite, and fades.
 task Explosion (life, x, y, push_strength) {
     val sprite = "images/objects/explosion/explosion.sprite"
-    val box = sprite_box(sprite, "default")
-    val id = obj_new(x, y, box@2, box@3, COL.MOVING, KIND.OTHER)
+    val box = SP.sprite_box(sprite, "default")
+    val id = O.obj_new(x, y, box@2, box@3, O.COL.MOVING, O.KIND.OTHER)
     `tg_explosion_center($id.u.i);`
-    val l = look_new(sprite, x, y, LAYER_OBJECTS + 40)
+    val l = O.look_new(sprite, x, y, O.LAYER_OBJECTS + 40)
     `tg_looks[$l.u.i].obj = $id.u.i;`
-    set pub = [resp=HIT.ABORT, kind=:explosion]
+    set pub = [resp=O.HIT.ABORT, kind=:explosion]
     set life.byid@id = task
     defer {
         set life.byid@id = nil
         `tg_obj_del($id.u.i);`
         `tg_look_del($l.u.i);`
     }
-    pin a = anim_new()
-    anim_set(a, sprite, "default", -1)
+    pin a = SP.anim_new()
+    SP.anim_set(a, sprite, "default", -1)
     set a.name = "default"
     var st = :waiting
-    pin fading = timer()
+    pin fading = SP.timer()
 
     ;; `Explosion::explode`
     val func explode () {
@@ -121,7 +115,7 @@ task Explosion (life, x, y, push_strength) {
             loop i in `:number tg_near_n` {
                 val oid = `:number tg_near_id[$i.u.i]`
                 val d = `:number tg_near_d[$i.u.i]`
-                if oid == PLAYER {
+                if oid == O.PLAYER {
                     `if (!tg_tux.stone) tx_player_add_velocity(&tg_tux, tx_vec(tg_near_ax[$i.u.i], tg_near_ay[$i.u.i]));`
                 } else {
                     val t = life.byid@oid
@@ -150,29 +144,29 @@ task Explosion (life, x, y, push_strength) {
             match st {
                 :waiting => {
                     explode()
-                    timer_start(fading, 0.15)
+                    SP.timer_start(fading, 0.15)
                 }
                 :exploding => {
-                    if timer_check(fading) {
-                        timer_start(fading, 1.5)
+                    if SP.timer_check(fading) {
+                        SP.timer_start(fading, 1.5)
                         set st = :fading
                     }
                 }
                 :fading => nil
             }
-            until (st == :fading) && timer_check(fading)
+            until (st == :fading) && SP.timer_check(fading)
         }
     } with {
         ;; the sprite advances when it is drawn, after the step
         loop on :stepped {
-            anim_update(a)
+            SP.anim_update(a)
         }
     } with {
         ;; `Explosion::collision`: kills what it touches, while it explodes
         loop e on :hit {
-            set pub.resp = HIT.ABORT
+            set pub.resp = O.HIT.ABORT
             if (st == :exploding) && (a.idx <= 8) {
-                if e@0 == PLAYER {
+                if e@0 == O.PLAYER {
                     `if (!tg_tux.stone) tx_player_kill(&tg_tux, 0);`
                 } else {
                     val t = life.byid@(e@0)
@@ -190,13 +184,13 @@ task Explosion (life, x, y, push_strength) {
 task BadGuy (life, objs, o, cls, uid) {
     val name = cls.name
     val sprite = o.sprite || cls.sprite
-    val w, h = sprite_hitbox(sprite, nil)
+    val w, h = SP.sprite_hitbox(sprite, nil)
     ;; a stalactite is MOVING from the start (`StickyBadguy`)
-    val id = obj_new(o.x, o.y, w, h, if cls.kind == :stalactite => COL.MOVING => COL.DISABLED, KIND.BADGUY)
-    val l = look_new(sprite, o.x, o.y, if cls.layer => cls.layer => LAYER_OBJECTS)
+    val id = O.obj_new(o.x, o.y, w, h, if cls.kind == :stalactite => O.COL.MOVING => O.COL.DISABLED, O.KIND.BADGUY)
+    val l = O.look_new(sprite, o.x, o.y, if cls.layer => cls.layer => O.LAYER_OBJECTS)
     `tg_looks[$l.u.i].obj = $id.u.i;`
     `tg_looks[$l.u.i].hidden = 1;`
-    set pub = [resp=HIT.FORCE, kind=:badguy, active=false, cls=cls.kind,
+    set pub = [resp=O.HIT.FORCE, kind=:badguy, active=false, cls=cls.kind,
                freezable=cls.freezable, can_break=false,
                walks=(cls.kind == :walker) || (cls.kind == :iceblock) || (cls.kind == :bomb)]
     set life.byid@id = task
@@ -210,21 +204,21 @@ task BadGuy (life, objs, o, cls, uid) {
     pin b = [
         state = BG.INIT, dir = if start_dir == DIR.AUTO => DIR.LEFT => start_dir,
         initialized = false, on_ground = false, nx = 0, ny = 0,
-        colgroup_active = if cls.kind == :stalactite => COL.TOUCHABLE => COL.MOVING,
-        st = :hanging, shake_timer = timer(),               ;; Stalactite
-        elapsed = 0, puff_timer = timer(),                  ;; FlyingSnowBall
+        colgroup_active = if cls.kind == :stalactite => O.COL.TOUCHABLE => O.COL.MOVING,
+        st = :hanging, shake_timer = SP.timer(),               ;; Stalactite
+        elapsed = 0, puff_timer = SP.timer(),                  ;; FlyingSnowBall
         bomb = :normal,                                     ;; MrBomb
         glinting = (o.glinting == true),                    ;; m_is_glinting
-        ice = :normal, flat_timer = timer(), nokick_timer = timer(),
+        ice = :normal, flat_timer = SP.timer(), nokick_timer = SP.timer(),
         squishcount = 0, grabbed = false,                   ;; MrIceBlock
         in_water = false, removed = false,
-        state_timer = timer(), turn_timer = timer(), turn_counter = 0,
+        state_timer = SP.timer(), turn_timer = SP.timer(), turn_counter = 0,
         alpha = 1, alpha_before = 1,
         walk_speed = cls.walk_speed, max_drop = cls.max_drop,
         start_y = o.y,                                      ;; m_start_position.y
         sleep = if cls.sleeps => :sleeping => :walking,     ;; SSpiky
         ground_y = 0, ground_set = false,                   ;; Jumpy
-        anim = anim_new(),
+        anim = SP.anim_new(),
     ]
     if cls.kind == :flying {
         `TG_PHYS($id.u.i).gravity_enabled_flag = 0;`
@@ -244,13 +238,13 @@ task BadGuy (life, objs, o, cls, uid) {
 
     ;; `MovingSprite::set_action(name, dir)`: the action, and its hitbox
     val func set_action (act, loops) {
-        val aw, ah = sprite_hitbox(sprite, act)
+        val aw, ah = SP.sprite_hitbox(sprite, act)
         if aw == nil {
             return nil              ;; no such action: no change
         }
         val lp = loops || -1
         if (b.anim.act == nil) || (b.anim.name != act) {
-            anim_set(b.anim, sprite, act, lp)
+            SP.anim_set(b.anim, sprite, act, lp)
             set b.anim.name = act
         }
         `tg_look_action_loops($l.u.i, A_STR_OF($act)->s, (int) $lp.u.i);`
@@ -272,8 +266,8 @@ task BadGuy (life, objs, o, cls, uid) {
             `tg_bg_state_trace($id.u.i, (int) $last.u.i, (int) $s.u.i);`
             set b.state = s
             match s {
-                BG.SQUISHED => timer_start(b.state_timer, 2)
-                BG.FADING   => timer_start(b.state_timer, 0.2 * b.alpha)
+                BG.SQUISHED => SP.timer_start(b.state_timer, 2)
+                BG.FADING   => SP.timer_start(b.state_timer, 0.2 * b.alpha)
                 BG.ACTIVE   => {
                     group(b.colgroup_active)
                     `tg_looks[$l.u.i].hidden = 0;`
@@ -282,11 +276,11 @@ task BadGuy (life, objs, o, cls, uid) {
                     if (last == BG.SQUISHED) || (last == BG.FALLING) {
                         set b.removed = true
                     }
-                    group(COL.DISABLED)
+                    group(O.COL.DISABLED)
                     `tg_looks[$l.u.i].hidden = 1;`
                 }
                 BG.FALLING => {
-                    group(COL.DISABLED)
+                    group(O.COL.DISABLED)
                     `tg_looks[$l.u.i].vflip = 1;`
                 }
                 else => nil
@@ -303,7 +297,7 @@ task BadGuy (life, objs, o, cls, uid) {
                 val cx = `:number tx_rect_middle(&tg_objs[$id.u.i-1]->bbox).x - 16.0f`
                 val cy = `:number tg_objs[$id.u.i-1]->bbox.y1 - 32.0f`
                 val vx = `:number tr_randf(&tg_grand, -96.0f, 96.0f)`
-                spawn @objs HeavyCoin(life, objs, cx, cy, vx)
+                spawn @objs O.HeavyCoin(life, objs, cx, cy, vx)
             }
             set b.glinting = false
         }
@@ -344,7 +338,7 @@ task BadGuy (life, objs, o, cls, uid) {
             set_vx(0)
             set_vy(0)
             set_state(BG.SQUISHED)
-            group(COL.MOVING_ONLY_STATIC)
+            group(O.COL.MOVING_ONLY_STATIC)
             `tx_player_bounce(&tg_tux);`
             run_dead_script()
         }
@@ -359,14 +353,14 @@ task BadGuy (life, objs, o, cls, uid) {
         `TG_PHYS($id.u.i).vx = -TG_PHYS($id.u.i).vx;`
         `TG_PHYS($id.u.i).ax = -TG_PHYS($id.u.i).ax;`
         ;; if we get dizzy, we fall off the screen
-        if timer_started(b.turn_timer) {
+        if SP.timer_started(b.turn_timer) {
             val c = b.turn_counter
             set b.turn_counter += 1
             if c > 10 {
                 kill_fall()
             }
         } else {
-            timer_start(b.turn_timer, 1)
+            SP.timer_start(b.turn_timer, 1)
             set b.turn_counter = 0
         }
     }
@@ -414,7 +408,7 @@ task BadGuy (life, objs, o, cls, uid) {
             }
             ;; `FlyingSnowBall::activate`
             if cls.kind == :flying {
-                timer_start(b.puff_timer, `:number tr_randf(&tg_rand, 4.0f, 8.0f)`)
+                SP.timer_start(b.puff_timer, `:number tr_randf(&tg_rand, 4.0f, 8.0f)`)
             }
         }
     }
@@ -468,19 +462,19 @@ task BadGuy (life, objs, o, cls, uid) {
         match b.st {
             :hanging => {
                 if `:boolean tg_player_alive()` && `:boolean tg_stalactite_reach($id.u.i)` {
-                    timer_start(b.shake_timer, 0.8)
+                    SP.timer_start(b.shake_timer, 0.8)
                     set b.st = :shaking
                 }
             }
             :shaking => {
                 val dx = `:number tr_rand(&tg_grand, -3, 3)`
                 `tg_looks[$l.u.i].dx = (float) a_dbl($dx);`
-                if timer_check(b.shake_timer) {
+                if SP.timer_check(b.shake_timer) {
                     set b.st = :falling
                     `TG_PHYS($id.u.i).gravity_enabled_flag = 1;`
-                    set b.colgroup_active = COL.MOVING          ;; `set_colgroup_active`
+                    set b.colgroup_active = O.COL.MOVING          ;; `set_colgroup_active`
                     if b.state == BG.ACTIVE {
-                        group(COL.MOVING)
+                        group(O.COL.MOVING)
                     }
                     `tg_looks[$l.u.i].dx = 0;`
                 }
@@ -499,13 +493,13 @@ task BadGuy (life, objs, o, cls, uid) {
         set_state(BG.SQUISHED)
         set_action("squished")
         `tg_looks[$l.u.i].layer = 50;`      ;; drawn in LAYER_OBJECTS
-        group(COL.MOVING_ONLY_STATIC)
+        group(O.COL.MOVING_ONLY_STATIC)
         run_dead_script()
     }
 
     ;; `update_on_ground_flag`
     val func on_ground_hit (bits, nx, ny) {
-        if (bits & HIT.BOTTOM) != 0 {
+        if (bits & O.HIT.BOTTOM) != 0 {
             set b.on_ground = true
             set b.nx, b.ny = nx, ny
         }
@@ -514,15 +508,15 @@ task BadGuy (life, objs, o, cls, uid) {
     ;; `Jumpy::hit`
     val func jumpy_hit (bits, nx, ny) {
         ifs {
-            (bits & HIT.BOTTOM) != 0 => {
+            (bits & O.HIT.BOTTOM) != 0 => {
                 set b.ground_y = `:number tg_objs[$id.u.i-1]->bbox.y1`
                 set b.ground_set = true
                 set_vy(if b.state != BG.ACTIVE => 0 => -600)
                 on_ground_hit(bits, nx, ny)
             }
-            (bits & HIT.TOP) != 0 => set_vy(0)
+            (bits & O.HIT.TOP) != 0 => set_vy(0)
         }
-        HIT.CONTINUE
+        O.HIT.CONTINUE
     }
 
     ;; `Jumpy::active_update`
@@ -550,7 +544,7 @@ task BadGuy (life, objs, o, cls, uid) {
         base_active_update()
         val d = DIR_NAME@(b.dir)
         val act = b.anim.name
-        if ((act == "left-up") || (act == "right-up")) && anim_done(b.anim) {
+        if ((act == "left-up") || (act == "right-up")) && SP.anim_done(b.anim) {
             set_action(d)
         }
         val ground = `:boolean !tg_bsnow_free_below($id.u.i)`
@@ -574,7 +568,7 @@ task BadGuy (life, objs, o, cls, uid) {
         ;; the height it flies to: sin(x)^3 + sin(3(x - pi/3))/3, around the
         ;; start, at 0.8 the speed; its velocity reaches it in one second
         val mult = 0.8
-        set b.elapsed = (b.elapsed + step_dt()) % (6.28318530717958647692 / mult)
+        set b.elapsed = (b.elapsed + O.step_dt()) % (6.28318530717958647692 / mult)
         val delta = b.elapsed * mult
         val h = math.pow(math.sin(delta), 3.0) +
                 (math.sin(3.0 * ((delta - 3.14159265358979323846) / 3.0)) / 3.0)
@@ -586,12 +580,12 @@ task BadGuy (life, objs, o, cls, uid) {
             set_action(DIR_NAME@(b.dir))
         }
         ;; puffs of smoke
-        if timer_check(b.puff_timer) {
+        if SP.timer_check(b.puff_timer) {
             val px = `:number tx_rect_middle(&tg_objs[$id.u.i-1]->bbox).x`
             val py = `:number tx_rect_middle(&tg_objs[$id.u.i-1]->bbox).y`
             val sx = `:number tr_randf(&tg_grand, -10, 10)`
-            spawn @objs SpriteParticle("images/particles/smoke.sprite", "default", px, py, sx, 150, 0, 0, LAYER_OBJECTS - 1)
-            timer_start(b.puff_timer, `:number tr_randf(&tg_rand, 4.0f, 8.0f)`)
+            spawn @objs O.SpriteParticle("images/particles/smoke.sprite", "default", px, py, sx, 150, 0, 0, O.LAYER_OBJECTS - 1)
+            SP.timer_start(b.puff_timer, `:number tr_randf(&tg_rand, 4.0f, 8.0f)`)
         }
     }
 
@@ -613,7 +607,7 @@ task BadGuy (life, objs, o, cls, uid) {
                 }
                 :flat => {
                     set_action("flat-" ++ d, -1)
-                    timer_start(b.flat_timer, 4)
+                    SP.timer_start(b.flat_timer, 4)
                 }
                 :kicked => {
                     set_vx(if b.dir == DIR.LEFT => -500 => 500)
@@ -639,10 +633,10 @@ task BadGuy (life, objs, o, cls, uid) {
         if (b.ice == :grabbed) || b.grabbed {
             return nil
         }
-        if (b.ice == :flat) && timer_check(b.flat_timer) {
+        if (b.ice == :flat) && SP.timer_check(b.flat_timer) {
             ice_state(:waking)
         }
-        if (b.ice == :waking) && anim_done(b.anim) {
+        if (b.ice == :waking) && SP.anim_done(b.anim) {
             ice_state(:normal)
         }
         if b.ice == :normal {
@@ -669,11 +663,11 @@ task BadGuy (life, objs, o, cls, uid) {
                 set_vx(0)
                 set_vy(0)
                 ice_state(:flat)
-                timer_start(b.nokick_timer, 0.1)
+                SP.timer_start(b.nokick_timer, 0.1)
             }
             (b.ice == :flat) || (b.ice == :waking) => {
                 set_dir(if `:boolean tg_tux.col.bbox.x1 < tg_objs[$id.u.i-1]->bbox.x1` => DIR.RIGHT => DIR.LEFT)
-                if timer_check(b.nokick_timer) {
+                if SP.timer_check(b.nokick_timer) {
                     ice_state(:kicked)
                 }
             }
@@ -699,9 +693,9 @@ task BadGuy (life, objs, o, cls, uid) {
         set_dir(d)
         set_action("flat-" ++ DIR_NAME@(b.dir), -1)
         ice_state(:grabbed)
-        set b.colgroup_active = COL.DISABLED
+        set b.colgroup_active = O.COL.DISABLED
         if b.state == BG.ACTIVE {
-            group(COL.DISABLED)
+            group(O.COL.DISABLED)
         }
         ice_portable()
     }
@@ -729,9 +723,9 @@ task BadGuy (life, objs, o, cls, uid) {
                 ice_state(:kicked)
             }
         }
-        set b.colgroup_active = COL.MOVING
+        set b.colgroup_active = O.COL.MOVING
         if b.state == BG.ACTIVE {
-            group(COL.MOVING)
+            group(O.COL.MOVING)
         }
         set b.grabbed = false
         ice_portable()
@@ -752,7 +746,7 @@ task BadGuy (life, objs, o, cls, uid) {
             set_vx(0)
         }
         ifs {
-            anim_done(b.anim) => kill_fall()
+            SP.anim_done(b.anim) => kill_fall()
             !b.grabbed        => `tg_obj_physic_move($id.u.i);`
         }
     }
@@ -766,9 +760,9 @@ task BadGuy (life, objs, o, cls, uid) {
             val act = "ticking-" ++ DIR_NAME@(b.dir)
             set b.anim.name = act
             `tg_look_action_loops($l.u.i, A_STR_OF($act)->s, -100);`
-            set b.colgroup_active = COL.DISABLED
+            set b.colgroup_active = O.COL.DISABLED
             if b.state == BG.ACTIVE {
-                group(COL.DISABLED)
+                group(O.COL.DISABLED)
             }
         }
         ```
@@ -782,9 +776,9 @@ task BadGuy (life, objs, o, cls, uid) {
         }
         ```
         set_dir(d)
-        set b.colgroup_active = COL.DISABLED
+        set b.colgroup_active = O.COL.DISABLED
         if b.state == BG.ACTIVE {
-            group(COL.DISABLED)
+            group(O.COL.DISABLED)
         }
     }
 
@@ -807,9 +801,9 @@ task BadGuy (life, objs, o, cls, uid) {
                      pvx != 0.f ? -200.f : 0.f;
         }
         ```
-        set b.colgroup_active = COL.MOVING
+        set b.colgroup_active = O.COL.MOVING
         if b.state == BG.ACTIVE {
-            group(COL.MOVING)
+            group(O.COL.MOVING)
         }
         set b.grabbed = false
         `tg_bg_portable[$id.u.i] = 1;`
@@ -861,7 +855,7 @@ task BadGuy (life, objs, o, cls, uid) {
             base_active_update()
         }
         if b.sleep == :waking {
-            if anim_done(b.anim) {
+            if SP.anim_done(b.anim) {
                 set b.sleep = :walking
                 walk_initialize()
             }
@@ -893,7 +887,7 @@ task BadGuy (life, objs, o, cls, uid) {
                 if b.glinting && (`:number tr_rand(&tg_grand, 0, 8)` == 0) {
                     val px = `:number tr_randf(&tg_grand, tg_objs[$id.u.i-1]->bbox.x1, tx_rect_right(&tg_objs[$id.u.i-1]->bbox))`
                     val py = `:number tr_randf(&tg_grand, tg_objs[$id.u.i-1]->bbox.y1, tx_rect_bottom(&tg_objs[$id.u.i-1]->bbox))`
-                    spawn @objs SpriteParticle("images/particles/glint.sprite", "default", px, py, 0, 0, 0, 0, LAYER_OBJECTS + 6)
+                    spawn @objs O.SpriteParticle("images/particles/glint.sprite", "default", px, py, 0, 0, 0, 0, O.LAYER_OBJECTS + 6)
                 }
                 active_update()
             }
@@ -909,7 +903,7 @@ task BadGuy (life, objs, o, cls, uid) {
             }
             BG.SQUISHED => {
                 set pub.active = false
-                if timer_check(b.state_timer) {
+                if SP.timer_check(b.state_timer) {
                     if b.alpha > 0 {
                         set b.alpha_before = b.alpha
                         set_state(BG.FADING)
@@ -921,10 +915,10 @@ task BadGuy (life, objs, o, cls, uid) {
                 }
             }
             BG.FADING => {
-                if timer_check(b.state_timer) {
+                if SP.timer_check(b.state_timer) {
                     set b.removed = true
                 } else {
-                    set b.alpha = b.alpha_before * (1.0 - timer_progress(b.state_timer))
+                    set b.alpha = b.alpha_before * (1.0 - SP.timer_progress(b.state_timer))
                     val a = b.alpha
                     `tg_looks[$l.u.i].alpha = (float) a_dbl($a);`
                 }
@@ -942,7 +936,7 @@ task BadGuy (life, objs, o, cls, uid) {
     val func collision_solid (bits, nx, ny) {
         if (cls.kind == :bomb) && (b.bomb == :ticking) {
             ;; `MrBomb::collision_solid`, while it ticks
-            if (bits & HIT.BOTTOM) != 0 {
+            if (bits & O.HIT.BOTTOM) != 0 {
                 set_vx(0)
                 set_vy(0)
             } else {
@@ -954,15 +948,15 @@ task BadGuy (life, objs, o, cls, uid) {
         if cls.kind == :iceblock {
             ;; `MrIceBlock::collision_solid`
             on_ground_hit(bits, nx, ny)
-            if (bits & (HIT.TOP | HIT.BOTTOM)) != 0 {
+            if (bits & (O.HIT.TOP | O.HIT.BOTTOM)) != 0 {
                 set_vy(0)
             }
             match b.ice {
                 :normal => nil      ;; as a walking badguy, below
                 :kicked => {
-                    if (bits & (HIT.LEFT | HIT.RIGHT)) != 0 {
-                        if (((bits & HIT.RIGHT) != 0) && (b.dir == DIR.RIGHT)) ||
-                           (((bits & HIT.LEFT) != 0) && (b.dir == DIR.LEFT))
+                    if (bits & (O.HIT.LEFT | O.HIT.RIGHT)) != 0 {
+                        if (((bits & O.HIT.RIGHT) != 0) && (b.dir == DIR.RIGHT)) ||
+                           (((bits & O.HIT.LEFT) != 0) && (b.dir == DIR.LEFT))
                         {
                             set_dir(if b.dir == DIR.LEFT => DIR.RIGHT => DIR.LEFT)
                         }
@@ -982,7 +976,7 @@ task BadGuy (life, objs, o, cls, uid) {
             }
         }
         if cls.kind == :flying {
-            if (bits & (HIT.TOP | HIT.BOTTOM)) != 0 {
+            if (bits & (O.HIT.TOP | O.HIT.BOTTOM)) != 0 {
                 set_vy(0)
             }
             return nil
@@ -996,7 +990,7 @@ task BadGuy (life, objs, o, cls, uid) {
                 return nil
             }
             ifs {
-                (bits & HIT.BOTTOM) != 0 => {
+                (bits & O.HIT.BOTTOM) != 0 => {
                     if b.state == BG.ACTIVE {
                         val bounce = -vy() * 0.8
                         set_vy(math.min(-450, bounce))
@@ -1005,13 +999,13 @@ task BadGuy (life, objs, o, cls, uid) {
                         set_vy(0)
                     }
                 }
-                (bits & HIT.TOP) != 0 => set_vy(0)
+                (bits & O.HIT.TOP) != 0 => set_vy(0)
                 else => nil
             }
             return nil
         }
         if cls.kind == :stalactite {
-            if (b.st == :falling) && ((bits & HIT.BOTTOM) != 0) {
+            if (b.st == :falling) && ((bits & O.HIT.BOTTOM) != 0) {
                 squish()
             }
             return nil
@@ -1033,15 +1027,15 @@ task BadGuy (life, objs, o, cls, uid) {
             set_vy(0)
             on_ground_hit(bits, nx, ny)
         } else {
-            if ((bits & HIT.TOP) != 0) && (vy() < 0) {
+            if ((bits & O.HIT.TOP) != 0) && (vy() < 0) {
                 set_vy(0)
             }
-            if ((bits & HIT.BOTTOM) != 0) && (vy() > 0) {
+            if ((bits & O.HIT.BOTTOM) != 0) && (vy() > 0) {
                 set_vy(0)
             }
-            if ((bits & HIT.FLAT) != 0) &&
-               ((((bits & HIT.LEFT) != 0) && (b.dir == DIR.LEFT)) ||
-                (((bits & HIT.RIGHT) != 0) && (b.dir == DIR.RIGHT)))
+            if ((bits & O.HIT.FLAT) != 0) &&
+               ((((bits & O.HIT.LEFT) != 0) && (b.dir == DIR.LEFT)) ||
+                (((bits & O.HIT.RIGHT) != 0) && (b.dir == DIR.RIGHT)))
             {
                 turn_around()
             }
@@ -1071,39 +1065,39 @@ task BadGuy (life, objs, o, cls, uid) {
             ;; `MrBomb::collision`, while it ticks: a player or a badguy
             ;; that it hits while it moves makes it explode
             val t = life.byid@other
-            if (other == PLAYER) || (t && (t.pub.kind == :badguy)) {
+            if (other == O.PLAYER) || (t && (t.pub.kind == :badguy)) {
                 if (vx() != 0) || (vy() != 0) {
                     kill_fall()
                 }
-                return HIT.ABORT
+                return O.HIT.ABORT
             }
         }
         if (cls.kind == :bomb) && b.grabbed {
-            return HIT.FORCE
+            return O.HIT.FORCE
         }
         if (cls.kind == :iceblock) && (b.ice == :grabbed) {
-            return HIT.FORCE
+            return O.HIT.FORCE
         }
         if !pub.active {
-            return HIT.ABORT
+            return O.HIT.ABORT
         }
         if b.grabbed {
-            return HIT.FORCE
+            return O.HIT.FORCE
         }
         val t = life.byid@other
         if t && (t.pub.kind == :badguy) {
             if t.pub.active && `:boolean tg_objs[$other.u.i-1]->group == TX_COLGROUP_MOVING` {
                 if (cls.kind == :bomb) && (b.bomb != :normal) {
-                    return HIT.FORCE
+                    return O.HIT.FORCE
                 }
                 if cls.kind == :iceblock {
                     ;; `MrIceBlock::collision_badguy`
                     match b.ice {
-                        :flat   => return HIT.FORCE
-                        :waking => return HIT.FORCE
+                        :flat   => return O.HIT.FORCE
+                        :waking => return O.HIT.FORCE
                         :kicked => {
                             emit @t :kill_fall
-                            return HIT.FORCE
+                            return O.HIT.FORCE
                         }
                         else => nil     ;; as a walking badguy, below
                     }
@@ -1111,16 +1105,16 @@ task BadGuy (life, objs, o, cls, uid) {
                 if cls.kind == :stalactite {
                     ;; `Stalactite::collision_badguy`
                     ifs {
-                        b.st == :squished => return HIT.ABORT
-                        t.pub.cls == :stalactite => return HIT.FORCE
-                        b.st != :falling => return HIT.FORCE
+                        b.st == :squished => return O.HIT.ABORT
+                        t.pub.cls == :stalactite => return O.HIT.FORCE
+                        b.st != :falling => return O.HIT.FORCE
                         else => {
                             if t.pub.freezable {
                                 `fprintf(stderr, "stalactite: freeze not done\n");`
                             } else {
                                 emit @t :kill_fall
                             }
-                            return HIT.FORCE
+                            return O.HIT.FORCE
                         }
                     }
                 }
@@ -1128,55 +1122,55 @@ task BadGuy (life, objs, o, cls, uid) {
                     return jumpy_hit(bits, 0, 0)
                 }
                 if cls.kind == :flying {
-                    return HIT.FORCE        ;; `BadGuy::collision_badguy`
+                    return O.HIT.FORCE        ;; `BadGuy::collision_badguy`
                 }
                 if cls.kind == :bouncing {
                     ;; `BouncingSnowball::collision_badguy`
-                    if (((bits & HIT.LEFT) != 0) && (b.dir == DIR.LEFT)) ||
-                       (((bits & HIT.RIGHT) != 0) && (b.dir == DIR.RIGHT))
+                    if (((bits & O.HIT.LEFT) != 0) && (b.dir == DIR.LEFT)) ||
+                       (((bits & O.HIT.RIGHT) != 0) && (b.dir == DIR.RIGHT))
                     {
                         turn_around()
                     } else {
                         collision_solid(bits, 0, 0)
                     }
-                    return HIT.CONTINUE
+                    return O.HIT.CONTINUE
                 }
                 if b.sleep != :walking {
-                    return HIT.FORCE        ;; `BadGuy::collision_badguy`
+                    return O.HIT.FORCE        ;; `BadGuy::collision_badguy`
                 }
-                if (bits & HIT.TOP) != 0 {
-                    return HIT.FORCE
+                if (bits & O.HIT.TOP) != 0 {
+                    return O.HIT.FORCE
                 }
-                if (((bits & HIT.LEFT) != 0) && (b.dir == DIR.LEFT)) ||
-                   (((bits & HIT.RIGHT) != 0) && (b.dir == DIR.RIGHT))
+                if (((bits & O.HIT.LEFT) != 0) && (b.dir == DIR.LEFT)) ||
+                   (((bits & O.HIT.RIGHT) != 0) && (b.dir == DIR.RIGHT))
                 {
                     turn_around()
                 }
-                return HIT.CONTINUE
+                return O.HIT.CONTINUE
             }
         }
-        if other == PLAYER {
+        if other == O.PLAYER {
             ;; hit from above?
             if `:boolean tx_rect_bottom(&tg_tux.col.bbox) < (tx_rect_top(&tg_objs[$id.u.i-1]->bbox) + 16)` {
                 if `:boolean tg_tux.stone` {
                     kill_fall()
-                    return HIT.FORCE
+                    return O.HIT.FORCE
                 }
                 if cls.kind == :iceblock {
                     ice_squished()
-                    return HIT.FORCE
+                    return O.HIT.FORCE
                 }
                 if cls.kind == :bomb {
                     ;; `MrBomb::collision_squished`
                     if `:boolean tx_player_is_invincible(&tg_tux)` {
                         `tx_player_bounce(&tg_tux);`
                         kill_fall()
-                        return HIT.FORCE
+                        return O.HIT.FORCE
                     }
                     if b.bomb != :ticking {
                         bomb_trigger()
                     }
-                    return HIT.FORCE
+                    return O.HIT.FORCE
                 }
                 if cls.squish {
                     set_action("squished-" ++ DIR_NAME@(b.dir))
@@ -1186,22 +1180,22 @@ task BadGuy (life, objs, o, cls, uid) {
                         set_vy(0)
                     }
                     kill_squished()
-                    return HIT.FORCE
+                    return O.HIT.FORCE
                 }
             }
             if (cls.kind == :iceblock) && ((b.ice == :waking) || (b.ice == :flat)) && (b.state == BG.ACTIVE) {
                 ;; `MrIceBlock::collision_player`: kicked from a side
-                if (bits & HIT.LEFT) != 0 {
+                if (bits & O.HIT.LEFT) != 0 {
                     set_dir(DIR.RIGHT)
                     `tx_player_kick(&tg_tux);`
                     ice_state(:kicked)
-                    return HIT.FORCE
+                    return O.HIT.FORCE
                 }
-                if (bits & HIT.RIGHT) != 0 {
+                if (bits & O.HIT.RIGHT) != 0 {
                     set_dir(DIR.LEFT)
                     `tx_player_kick(&tg_tux);`
                     ice_state(:kicked)
-                    return HIT.FORCE
+                    return O.HIT.FORCE
                 }
             }
             if cls.kind == :stalactite {
@@ -1209,12 +1203,12 @@ task BadGuy (life, objs, o, cls, uid) {
                 if b.st != :squished {
                     `tx_player_kill(&tg_tux, 0);`
                 }
-                return HIT.FORCE
+                return O.HIT.FORCE
             }
             ;; `BadGuy::collision_player`
             if `:boolean tx_player_is_invincible(&tg_tux)` {
                 kill_fall()
-                return HIT.ABORT
+                return O.HIT.ABORT
             }
             ;; the player carries a badguy: both die (the carried one is let
             ;; go twice, as the original: by itself, and by `stop_grabbing`)
@@ -1226,12 +1220,12 @@ task BadGuy (life, objs, o, cls, uid) {
                 `tx_player_stop_grabbing(&tg_tux);`
                 emit @tg :kill_fall
                 kill_fall()
-                return HIT.ABORT
+                return O.HIT.ABORT
             }
             `tx_player_kill(&tg_tux, 0);`
-            return HIT.FORCE
+            return O.HIT.FORCE
         }
-        HIT.FORCE
+        O.HIT.FORCE
     }
 
     par :any {
@@ -1244,7 +1238,7 @@ task BadGuy (life, objs, o, cls, uid) {
     } with {
         ;; the sprite advances when it is drawn, after the step
         loop on :stepped until ((b.state != BG.INIT) && (b.state != BG.INACTIVE)) {
-            anim_update(b.anim)
+            SP.anim_update(b.anim)
         }
     } with {
         loop e on :solid {
