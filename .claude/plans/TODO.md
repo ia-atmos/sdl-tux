@@ -68,6 +68,8 @@ change).
 | 29 | Excerpt, bad (idioms of IDIOMS.md, 2026-11-26): `game/session.atm:265`, `ifs { hitter == true => ... ; hitter => ... }`: `hitter` is `true` (the player), a number (the middle x of an explosion), or nil, a union told apart by `== true`; each branch is a line of C. Better in the port: a tag or a table (`:player` / `[x=cx]`) with a `match`, and the angle of the look in Atmos | | shown |
 | 30 | Excerpt, idiomatic (the include plan, 2026-12-01): `game/session.atm:16`, `import "data.atm"`: the files of the game are modules | | shown |
 | 31 | Excerpt, bad (the include plan, 2026-12-01): `game/session.atm:12`, a `:prelude.h` with `#include "game/tux.h"` and a `:prelude.c` with `#include "game/tux_vars.c"`: the state of the game is still C, so every module must see its declarations and one must define it. It goes away with #25 | | shown |
+| 32 | Excerpt, idiomatic (closed modules, 2026-12-02): `game/view.atm:19`, `val BADGUYS = (import "badguy.atm").BADGUYS`: a module takes the one name it needs | | shown |
+| 33 | Excerpt, bad (closed modules, 2026-12-02): `game/session.atm:12`, eleven lines that copy names out of the export tables (`val COL, HIT, PLAYER, KIND, EVENT = O.COL, O.HIT, ...`), each name written twice, and the export tables repeat them again; a missing one fails only at run time. Better: an import that binds the fields it names (a destructuring `val [COL, HIT] = import ...`), or fewer, larger names (`O.HIT`) | | shown |
 
 The details of each item follow, by its old id.
 
