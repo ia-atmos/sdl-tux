@@ -6,7 +6,7 @@
 ;; Prints the position and the velocity per tick, as the lines `P` of the
 ;; trace of the official game (tools/bench/README.md).
 
-import "../game/data.atm"
+val data = (import "../game/data.atm").data
 
 ```:prelude.c
 #include "game/coll.h"

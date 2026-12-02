@@ -1,6 +1,6 @@
 ;; SuperTux in Atmos: the game over the SDL environment.
 ;;
-;;      ./tux.sh LEVEL          (see tux.sh)
+;;      atmos game/main LEVEL       (game/main.cfg: what the build needs)
 ;;
 ;; The environment gives a frame at a time (`:frame`); the game turns the
 ;; time of the frames into logical steps of 15 ms, as the loop of the
@@ -11,8 +11,9 @@
 ;; With `TUX_TRACE=1`, it prints the trace of the player after each step,
 ;; as the official game does (tools/bench/README.md).
 
-import "session.atm"
-import "view.atm"
+val S = import "session.atm"
+val CONTROLS, status, Session = S.CONTROLS, S.status, S.Session
+val View = (import "view.atm").View
 
 ;; The keys of the original (`KeyboardConfig`), by the name of the scancode.
 pin KEYS = [

@@ -32,6 +32,8 @@
 ;; standard error.
 
 ```:prelude.c
+#include "game/tux.h"
+
 static AVal tg_wakeup (double secs) {
     float t = tx_game_time + (float) secs;
     return a_num((double) t);
@@ -172,3 +174,5 @@ task script.Script (env, prog, place) {
         }
     }
 }
+
+[script=script]

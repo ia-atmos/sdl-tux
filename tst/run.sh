@@ -63,7 +63,7 @@ if [ -d "$ROOT/../env-sdl" ] && [ -d "$OFFICIAL/data" ]; then
     cc -O2 tools/pngdiff.c -lSDL2 -lSDL2_image -o out/pngdiff
     SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy SDL_ATM_MUTE=1 SDL_ATM_FRAMES=101:15 \
     SDL_ATM_KEYS="10:dn:Right" SDL_ATM_SHOT="100:$TMP/jb-100.png" \
-        ./tux.sh /levels/world1/journey_begins.stl
+        tst/game.sh /levels/world1/journey_begins.stl
     out/pngdiff tst/shots/port-jb-100.png "$TMP/jb-100.png" 0 > /dev/null || { echo "shot: differs from tst/shots/port-jb-100.png"; exit 1; }
     out/pngdiff tst/shots/official-jb-100.png "$TMP/jb-100.png" 0 > /dev/null || { echo "shot: jb-100 differs from the official one"; exit 1; }
     echo "shot: the first level ok (frame 100 the same as the official one)"
@@ -75,7 +75,7 @@ fi
 if [ -d "$ROOT/../env-sdl" ]; then
     SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy SDL_ATM_MUTE=1 SDL_ATM_FRAMES=201:15 \
     SDL_ATM_KEYS="10:dn:Right,120:up:Right" SDL_ATM_SHOT="50:$TMP/dec-50.png,200:$TMP/dec-200.png" \
-        ./tux.sh tst/levels/decals.stl
+        tst/game.sh tst/levels/decals.stl
     out/pngdiff tst/shots/official-dec-50.png "$TMP/dec-50.png" 0 > /dev/null || { echo "shot: dec-50 differs from the official one"; exit 1; }
     n=$(out/pngdiff tst/shots/official-dec-200.png "$TMP/dec-200.png" 0 | awk '{print $1}')
     [ "$n" -le 219 ] || { echo "shot: dec-200 differs from the official one in $n pixels"; exit 1; }

@@ -11,4 +11,4 @@ KEYS=$(echo "${3:--}" | tr ',' '\n' | awk -F: '
     NF == 3 { printf "%s%s:%s:%s", (k++ ? "," : ""), $1, ($3 == "1" ? "dn" : "up"), n[$2] }')
 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy SDL_ATM_MUTE=1 \
 SDL_ATM_FRAMES="$2:15" SDL_ATM_KEYS="$KEYS" TUX_TRACE=1 TUX_SEED=1 TUX_GSEED=1 \
-    exec "$ROOT/tux.sh" "$1"
+    exec "$ROOT/tst/game.sh" "$1"

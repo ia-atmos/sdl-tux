@@ -17,6 +17,17 @@
 ;; glinting badguys, grabbed ones, wind, ice physics on ice tiles, and the
 ;; dead script.
 
+val TILE   = (import "data.atm").TILE
+val script = (import "script.atm").script
+val SP = import "sprites.atm"
+val timer, timer_start, timer_check, timer_started, timer_progress = SP.timer, SP.timer_start, SP.timer_check, SP.timer_started, SP.timer_progress
+val sprite_box, sprite_hitbox = SP.sprite_box, SP.sprite_hitbox
+val anim_new, anim_set, anim_update, anim_done = SP.anim_new, SP.anim_set, SP.anim_update, SP.anim_done
+val O = import "object.atm"
+val COL, HIT, PLAYER, KIND = O.COL, O.HIT, O.PLAYER, O.KIND
+val obj_new, look_new, LAYER_OBJECTS, step_dt = O.obj_new, O.look_new, O.LAYER_OBJECTS, O.step_dt
+val HeavyCoin, SpriteParticle = O.HeavyCoin, O.SpriteParticle
+
 ;; `BadGuy::State`
 pin BG = [INIT=0, INACTIVE=1, ACTIVE=2, SQUISHED=3, FADING=4, FALLING=5]
 
@@ -1269,3 +1280,5 @@ task BadGuy (life, objs, o, cls, uid) {
         }
     }
 }
+
+[BG=BG, DIR=DIR, BADGUYS=BADGUYS, uid_of=uid_of, Explosion=Explosion, BadGuy=BadGuy]

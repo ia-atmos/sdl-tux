@@ -13,7 +13,7 @@ The plan is in `.claude/plans/261113-sdl-tux.md`, and what is pending in
 - [x] T1: the data of World 1 as Atmos data (`tools/convert.py`, `data/`):
       31 levels, the worldmap, 393 sprites, 3 tilesets. The scripts of the
       levels are data too (`tools/squirrel.py`): 193 of 196.
-- [x] T2: the game over `env-sdl` (`game/main.atm`, `./tux.sh LEVEL`).
+- [x] T2: the game over `env-sdl` (`game/main.atm`, `atmos game/main LEVEL`).
 - [ ] T3, in course: a level drawn: a frame of the first level is the
       official one, pixel by pixel, with its blocks and badguys; not yet
       the snow, the HUD, the fades, the moving paths.

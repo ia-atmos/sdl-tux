@@ -16,6 +16,10 @@
 #include "game/draw_vars.c"
 ```
 
+val data       = (import "data.atm").data
+val map_offset = (import "object.atm").map_offset
+val BADGUYS    = (import "badguy.atm").BADGUYS
+
 pin view = [
     assets = os.getenv("TUX_ASSETS") || "../official/supertux/data",
     imgs   = [],        ;; path -> image
@@ -309,3 +313,5 @@ task View (path) {
         }
     }
 }
+
+[view=view, View=View]

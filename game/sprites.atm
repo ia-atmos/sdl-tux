@@ -2,7 +2,20 @@
 ;; actions, and their animation, which ends some behaviors in the original
 ;; (`Sprite::animation_done`); and the timers of the original.
 
+```:prelude.c
+#include "game/tux.h"
+```
+
+val D = import "data.atm"
+val data = D.data
+
 pin sprites = []
+
+;; The game time, in seconds (`g_game_time`).
+func game_time () {
+    `:number tx_game_time`
+}
+
 
 ;; A timer of the original (`Timer`), in game time.
 func timer () {
@@ -169,3 +182,7 @@ func anim_done (a) {
     a.loops == 0
 }
 
+[game_time=game_time, timer=timer, timer_start=timer_start, timer_check=timer_check,
+ timer_started=timer_started, timer_progress=timer_progress,
+ sprite_box=sprite_box, sprite_hitbox=sprite_hitbox, sprite_action=sprite_action,
+ anim_new=anim_new, anim_set=anim_set, anim_update=anim_update, anim_done=anim_done]

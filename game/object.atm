@@ -1,0 +1,216 @@
+;; The base of the objects of a sector, shared by the session and the
+;; badguys: the collision groups and responses, the objects of the
+;; collisions and their looks, and the objects that both leave (coins
+;; that rise or fall, particles).
+
+```:prelude.h
+#include "game/tux.h"
+```
+
+```:prelude.c
+#include "game/tux_vars.c"
+```
+
+val SP = import "sprites.atm"
+val game_time, sprite_box = SP.game_time, SP.sprite_box
+val anim_new, anim_set, anim_update, anim_done = SP.anim_new, SP.anim_set, SP.anim_update, SP.anim_done
+
+;; The collision groups and the responses to a collision, as in the
+;; original.
+pin COL = [DISABLED=0, MOVING_STATIC=1, MOVING=2, MOVING_ONLY_STATIC=3, STATIC=4, TOUCHABLE=5]
+pin HIT = [ABORT=0, CONTINUE=1, FORCE=2, LEFT=1, RIGHT=2, TOP=4, BOTTOM=8, CRUSH=16,
+           FLAT=32, SIDES=15]   ;; FLAT: the normal of the slope has no x
+
+val PLAYER = 0      ;; the id of the player in a collision
+
+;; The kinds of the objects, for the collisions of the player (TX_OTHER_*),
+;; and the events that the player gives to a trigger (TX_EVENT_*).
+pin KIND = [OTHER=`:number TX_OTHER_OTHER`, TRIGGER=`:number TX_OTHER_TRIGGER`,
+            BADGUY=`:number TX_OTHER_BADGUY`]
+pin EVENT = [TOUCH=`:number TX_EVENT_TOUCH`, ACTIVATE=`:number TX_EVENT_ACTIVATE`]
+
+;; The offset of a tilemap that has a path, with the path stopped at its
+;; starting node (`TileMap::finish_construction`): the position of the
+;; node, less the handle. A path that moves is not done yet.
+func map_offset (sec, o) {
+    var path = o.path
+    if o.path_ref {
+        loop _,p in sec {
+            if (type(p) == :table) && (p.tag == :path) && (p.name == o.path_ref) {
+                set path = p.path
+            }
+        }
+    }
+    var node
+    var k = 0
+    val start = o.starting_node || 0
+    if path {
+        loop _,n in path {
+            if (type(n) == :table) && (n.tag == :node) {
+                if (k <= start) || (node == nil) {
+                    set node = n
+                }
+                set k += 1
+            }
+        }
+    }
+    if node == nil {
+        return (0, 0)
+    }
+    val h = o.handle || []
+    val w32, h32 = o.width * 32, o.height * 32
+    (node.x - w32 * (h.scale_x || 0) - (h.offset_x || 0),
+     node.y - h32 * (h.scale_y || 0) - (h.offset_y || 0))
+}
+
+;; A new object of the collisions: its id.
+func obj_new (x, y, w, h, group, kind) {
+    `:number tg_obj_new((float)a_dbl($x), (float)a_dbl($y), (float)a_dbl($w), (float)a_dbl($h), (int)$group.u.i, (int)$kind.u.i)`
+}
+
+;; What the session keeps across the lives of a level.
+pin status = [coins=100, state=[]]
+
+;; The objects of a sector are tasks in a pool, in the order of the
+;; level. Each one owns an object of the collisions, with an id, and
+;; receives its collisions as the event
+;;
+;;      :hit [other, bits]      the id of the other, the sides as HIT.*
+;;
+;; The response to a collision is the field `resp` of its `pub`, which
+;; the task changes as its behavior changes.
+
+;; The look of an object (game/tux.h): its sprite, at a position, in a
+;; layer. Gives its index.
+func look_new (sprite, x, y, layer) {
+    `:number tg_look_new(A_STR_OF($sprite)->s, (float) a_dbl($x), (float) a_dbl($y), (int) $layer.u.i)`
+}
+
+;; The layers of the original (`LAYER_OBJECTS`).
+val LAYER_OBJECTS = 50
+
+;; The length of the step, in seconds.
+func step_dt () {
+    `:number tg_dt`
+}
+
+
+;; A coin that leaves a bonus block, or a coin that is collected: it
+;; rises, and fades out. It is only seen; it does not collide.
+;; (`BouncyCoin`)
+task BouncyCoin (x, y, emerge, sprite) {
+    val t0 = game_time()
+    var py = y
+    var emerge_distance = if emerge => 32 => 0     ;; the height of its sprite
+    val l = look_new(sprite, x, y, LAYER_OBJECTS - 5)
+    defer {
+        `tg_look_del($l.u.i);`
+    }
+    ;; `BouncyCoin::draw`: its layer, and its alpha
+    val func look () {
+        val layer = if emerge_distance > 0 => LAYER_OBJECTS - 5 => LAYER_OBJECTS + 5
+        val time_left = 0.5 - (game_time() - t0)
+        val alpha = if time_left < 0.2 => time_left / 0.2 => 1
+        `tg_looks[$l.u.i].y = (float) a_dbl($py);`
+        `tg_looks[$l.u.i].layer = (int) $layer.u.i;`
+        `tg_looks[$l.u.i].alpha = (float) a_dbl($alpha);`
+    }
+    look()
+    await :flush
+    loop {
+        await :update
+        val dist = -200 * step_dt()
+        set py += dist
+        set emerge_distance += dist
+        until (game_time() - t0) >= 0.5
+        look()
+    }
+}
+
+;; A coin that falls (`HeavyCoin`): the coin that a glinting badguy leaves
+;; when it dies, at `x`, `y`, thrown at `vx`. It falls, bounces, and is
+;; collected as a coin.
+task HeavyCoin (life, objs, x, y, vx) {
+    val sprite = "images/objects/coin/coin.sprite"
+    val id = obj_new(x, y, 32, 32, COL.MOVING, KIND.OTHER)
+    `TG_PHYS($id.u.i).vx = (float) a_dbl($vx);`
+    val l = look_new(sprite, x, y, LAYER_OBJECTS - 1)
+    `tg_looks[$l.u.i].obj = $id.u.i;`
+    set pub = [resp=HIT.ABORT, kind=:coin]
+    set life.byid@id = task
+    defer {
+        set life.byid@id = nil
+        `tg_obj_del($id.u.i);`
+        `tg_look_del($l.u.i);`
+    }
+    var last = 0            ;; the sides of the last hit (`m_last_hit`)
+    par :any {
+        loop on :update {
+            `tg_obj_physic_move($id.u.i);`
+        }
+    } with {
+        ;; `HeavyCoin::collision_solid`
+        loop e on :solid {
+            val bits = e@0
+            if (bits & HIT.BOTTOM) != 0 {
+                if `:boolean TG_PHYS($id.u.i).vy > 200` {
+                    `TG_PHYS($id.u.i).vy = -99;`         ;; it bounces
+                } else {
+                    `TG_PHYS($id.u.i).vx = 0; TG_PHYS($id.u.i).vy = 0;`
+                }
+            }
+            if (bits & (HIT.LEFT | HIT.RIGHT)) != 0 {
+                `TG_PHYS($id.u.i).vx = -TG_PHYS($id.u.i).vx;`
+            }
+            if (bits & HIT.TOP) != 0 {
+                `TG_PHYS($id.u.i).vy = -TG_PHYS($id.u.i).vy;`
+            }
+            set last = bits
+        }
+    } with {
+        ;; `Coin::collision`: collected by the player
+        await :hit until (it@0 == PLAYER) && `:boolean tg_touches_player($id.u.i, -0.1f)`
+        set status.coins = math.min(status.coins + 1, 9999)
+        val px, py = `:number tg_objs[$id.u.i-1]->bbox.x1`, `:number tg_objs[$id.u.i-1]->bbox.y1`
+        spawn @objs BouncyCoin(px, py, false, sprite)
+    }
+}
+
+;; A particle that is a sprite (`SpriteParticle`), with no timeout: it
+;; moves by its velocity and acceleration, until the animation of its
+;; action ends (once), or it leaves the view of the camera. `x`, `y` is the
+;; middle of the hitbox of the action (`ANCHOR_MIDDLE`).
+task SpriteParticle (sprite, action, x, y, vx, vy, ax, ay, layer) {
+    val box = sprite_box(sprite, action)
+    var px = x - (box@0 + (((box@0 + box@2) - box@0) / 2))
+    var py = y - (box@1 + (((box@1 + box@3) - box@1) / 2))
+    var vx_, vy_ = vx, vy
+    val l = look_new(sprite, px, py, layer)
+    `tg_look_action_loops($l.u.i, A_STR_OF($action)->s, 1);`
+    defer {
+        `tg_look_del($l.u.i);`
+    }
+    pin a = anim_new()
+    anim_set(a, sprite, action, 1)
+    set a.loops = 1                     ;; `set_animation_loops(1)`
+    await :flush
+    loop {
+        await :update
+        until anim_done(a)
+        val dt = step_dt()
+        set px += vx_ * dt
+        set py += vy_ * dt
+        set vx_ += ax * dt
+        set vy_ += ay * dt
+        until !`:boolean tg_cam_contains((float) a_dbl($px), (float) a_dbl($py))`
+        `tg_looks[$l.u.i].x = (float) a_dbl($px);`
+        `tg_looks[$l.u.i].y = (float) a_dbl($py);`
+        ;; the sprite advances when it is drawn, after the step
+        anim_update(a)
+    }
+}
+
+[COL=COL, HIT=HIT, PLAYER=PLAYER, KIND=KIND, EVENT=EVENT,
+ map_offset=map_offset, obj_new=obj_new, status=status, look_new=look_new,
+ LAYER_OBJECTS=LAYER_OBJECTS, step_dt=step_dt,
+ BouncyCoin=BouncyCoin, HeavyCoin=HeavyCoin, SpriteParticle=SpriteParticle]
