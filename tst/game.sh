@@ -10,6 +10,6 @@ BIN=$ROOT/out/tux
 cd "$ROOT"
 if [ ! -x "$BIN" ] || [ -n "$(find game ../env-sdl/env.atm ../env-sdl/env.cfg -newer "$BIN" 2>/dev/null)" ]; then
     mkdir -p out
-    "$ATMOS" -o "$BIN" game/main || exit 1
+    "$ATMOS" --emit=exe:"$BIN" game/main || exit 1
 fi
 exec "$BIN" "$@"

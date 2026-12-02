@@ -8,7 +8,7 @@ BIN=$ROOT/out/play
 cd "$ROOT"
 if [ ! -x "$BIN" ] || [ -n "$(find game tst/play.atm -newer "$BIN" 2>/dev/null)" ]; then
     mkdir -p out
-    "$ATMOS" -o "$BIN" tst/play || exit 1       # tst/play.cfg
+    "$ATMOS" --emit=exe:"$BIN" tst/play || exit 1       # tst/play.cfg
 fi
 # the seeds of the random numbers, as tools/bench/official.sh gives them
 export TUX_SEED=${TUX_SEED:-1} TUX_GSEED=${TUX_GSEED:-1}

@@ -11,7 +11,6 @@
 set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 ATMOS=${ATMOS:-$ROOT/../lang/atmos}
-export ATMOS_FLOAT=32       # reals are 32-bit floats, as in the original
 OFFICIAL=${OFFICIAL:-$ROOT/../official/supertux}
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
@@ -29,15 +28,14 @@ fi
 
 # every data file loads
 find data -name '*.atm' | sort > "$TMP/files.txt"
-"$ATMOS" tools/check.atm "$TMP/files.txt"
+"$ATMOS" tools/check "$TMP/files.txt"
 
 # the collision kernel in C: it builds clean, and Tux falls and lands as
 # in the official game (the stored lines are those of its trace)
 cc -std=c99 -Wall -Wextra -O2 -fsanitize=address,undefined -Igame tst/coll.c -lm -o "$TMP/coll"
 "$TMP/coll" > /dev/null
 echo "coll: ok"
-ATMOS_CFLAGS="-O2 -I$ROOT" ATMOS_LDFLAGS="-lm" \
-    "$ATMOS" tst/fall.atm /levels/world1/journey_begins.stl 12 > "$TMP/fall.txt"
+"$ATMOS" tst/fall /levels/world1/journey_begins.stl 12 > "$TMP/fall.txt"
 cmp "$TMP/fall.txt" tst/fall.txt
 echo "fall: ok"
 
