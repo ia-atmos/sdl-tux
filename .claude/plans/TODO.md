@@ -70,6 +70,8 @@ change).
 | 31 | Excerpt, bad (the include plan, 2026-12-01): `game/session.atm:12`, a `:prelude.h` with `#include "game/tux.h"` and a `:prelude.c` with `#include "game/tux_vars.c"`: the state of the game is still C, so every module must see its declarations and one must define it. It goes away with #25 | | shown |
 | 32 | Excerpt, idiomatic (closed modules, 2026-12-02): `game/view.atm:21`, `val BADGUYS = (import "badguy.atm").BADGUYS`: a module takes the one name it needs | | shown |
 | 33 | Excerpt, bad (closed modules, 2026-12-02): `game/session.atm:12`, eleven lines that copy names out of the export tables (`val COL, HIT, PLAYER, KIND, EVENT = O.COL, O.HIT, ...`), each name written twice, and the export tables repeat them again; a missing one fails only at run time. Better: an import that binds the fields it names (a destructuring `val [COL, HIT] = import ...`), or fewer, larger names (`O.HIT`) Corrected by the author ("Pq não usar O.*? Fica mais claro"): the names go by their module, `O.HIT`, `SP.timer_start`, `B.BadGuy`; rule sent to `atmos` | | done |
+| 34 | Excerpt, idiomatic (no-shadow, 2026-12-02): `game/badguy.atm:1062`, `val t = life.byid@other` once at the top of `collision`, where two branches looked it up | | shown |
+| 35 | Excerpt, bad (no-shadow, 2026-12-02): `game/session.atm:724`, `portable (op, self, px, py, d)`: a name picked to avoid the `var x, y` of the same task, not to say more. The task `Life` is too long and holds names of different things in one scope; it gets better when it is split | | shown |
 
 The details of each item follow, by its old id.
 
