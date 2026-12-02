@@ -296,8 +296,8 @@ task BadGuy (life, objs, o, cls, uid) {
             if b.glinting {
                 val cx = `:number tx_rect_middle(&tg_objs[$id.u.i-1]->bbox).x - 16.0f`
                 val cy = `:number tg_objs[$id.u.i-1]->bbox.y1 - 32.0f`
-                val vx = `:number tr_randf(&tg_grand, -96.0f, 96.0f)`
-                spawn @objs O.HeavyCoin(life, objs, cx, cy, vx)
+                val cvx = `:number tr_randf(&tg_grand, -96.0f, 96.0f)`
+                spawn @objs O.HeavyCoin(life, objs, cx, cy, cvx)
             }
             set b.glinting = false
         }
@@ -570,9 +570,9 @@ task BadGuy (life, objs, o, cls, uid) {
         val mult = 0.8
         set b.elapsed = (b.elapsed + O.step_dt()) % (6.28318530717958647692 / mult)
         val delta = b.elapsed * mult
-        val h = math.pow(math.sin(delta), 3.0) +
+        val height = math.pow(math.sin(delta), 3.0) +
                 (math.sin(3.0 * ((delta - 3.14159265358979323846) / 3.0)) / 3.0)
-        val target = (h * 100.0) + b.start_y
+        val target = (height * 100.0) + b.start_y
         set_vy(target - `:number tg_objs[$id.u.i-1]->bbox.y1`)
         `tx_obj_set_movement(tg_objs[$id.u.i-1], tx_physic_get_movement(&TG_PHYS($id.u.i), tg_sec.gravity, 1.f));`
         if `:boolean tg_player_alive()` {
@@ -1061,10 +1061,10 @@ task BadGuy (life, objs, o, cls, uid) {
     ;; `BadGuy::collision`, `WalkingBadguy::collision_badguy`,
     ;; `BadGuy::collision_player`, `SnowBall::collision_squished`
     val func collision (other, bits) {
+        val t = life.byid@other
         if (cls.kind == :bomb) && (b.bomb == :ticking) {
             ;; `MrBomb::collision`, while it ticks: a player or a badguy
             ;; that it hits while it moves makes it explode
-            val t = life.byid@other
             if (other == O.PLAYER) || (t && (t.pub.kind == :badguy)) {
                 if (vx() != 0) || (vy() != 0) {
                     kill_fall()
@@ -1084,7 +1084,6 @@ task BadGuy (life, objs, o, cls, uid) {
         if b.grabbed {
             return O.HIT.FORCE
         }
-        val t = life.byid@other
         if t && (t.pub.kind == :badguy) {
             if t.pub.active && `:boolean tg_objs[$other.u.i-1]->group == TX_COLGROUP_MOVING` {
                 if (cls.kind == :bomb) && (b.bomb != :normal) {

@@ -670,8 +670,8 @@ task EndSequenceWalk (life) {
 ;; :restart at a death, and :won at the end of the level.
 task Life (lvl, ts, cont, n) {
     do {
-        val n = ts.max + 1
-        `tg_sector($n.u.i);`
+        val ntiles = ts.max + 1
+        `tg_sector($ntiles.u.i);`
         loop id,a in ts.attrs {
             val d = ts.datas@id
             `tg_sec.tiles.attrs[$id.u.i] = $a.u.i;`
@@ -721,11 +721,11 @@ task Life (lvl, ts, cont, n) {
         }
     }
     `tg_tile = $tile;`
-    val func portable (op, self, x, y, d) {
+    val func portable (op, self, px, py, d) {
         val t = life.byid@self
         if t {
             if op == 1 {
-                emit @t :grab [x, y, d]
+                emit @t :grab [px, py, d]
             } else {
                 emit @t :ungrab [d]
             }
