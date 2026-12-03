@@ -49,8 +49,8 @@ func view.color (c, d) {
 }
 
 ;; The tiles of the tileset in use, with their frames (`TileSetParser`).
-func view.tiles (raw) {
-    loop _,t in raw {
+func view.tiles (strf) {
+    loop _,t in strf {
         if type(t) == :table {
             match t.tag {
                 :tile => {
@@ -178,7 +178,7 @@ func view.data (path) {
 }
 
 ;; The drawables of a sector, in the order of its objects.
-func view.build (sec, raw, ntiles) {
+func view.build (sec, strf, ntiles) {
     `td_reset((int) $ntiles.u.i);`
     `td_item(TD_PLAYER, 0, 51);`         ;; the player is the first object
     var foremost = -300                  ;; Sector::calculate_foremost_layer
@@ -269,7 +269,7 @@ func view.build (sec, raw, ntiles) {
             }
         }
     }
-    view.tiles(raw)
+    view.tiles(strf)
     `tp_layer_dying = (int) $foremost.u.i + 1;`
     `tg_foremost = (int) $foremost.u.i;`
 }
@@ -284,7 +284,7 @@ task View (path) {
     tg_extra_hooks = tp_hooks;
     ```
     pin lvl = data.load(path)
-    pin raw = data.load("/images/tiles.strf")
+    pin strf = data.load("/images/tiles.strf")
     var sec
     loop _,s in lvl {
         if (type(s) == :table) && (s.tag == :sector) && (s.name == "main") {
@@ -294,7 +294,7 @@ task View (path) {
     par {
         loop on :sector {
             val n = `:number tg_sec.tiles.count`
-            view.build(sec, raw, n)
+            view.build(sec, strf, n)
         }
     } with {
         loop on :stepped {
