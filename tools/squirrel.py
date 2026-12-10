@@ -3,7 +3,7 @@
 # Translates the Squirrel scripts embedded in the levels of SuperTux to
 # data, which a task of the game interprets (see "Scripts" in the plan).
 #
-#   torch1.set_burning(true);       [:call, "torch1", :set_burning, true]
+#   torch1.set_burning(true);       [:call, :torch1, :set_burning, true]
 #   wait(2.2);                      [:wait, 2.2]
 #   play_sound("sounds/x.ogg");     [:do, :play_sound, "sounds/x.ogg"]
 #   state.treasure <- false;        [:set, "state.treasure", false]
@@ -11,10 +11,10 @@
 #
 # and, in expressions:
 #
-#   Camera.get_x()                  [:call, "Camera", :get_x]
+#   Camera.get_x()                  [:call, :Camera, :get_x]
 #   state.treasure                  [:get, "state.treasure"]
 #   ANCHOR_BOTTOM                   [:get, "ANCHOR_BOTTOM"]
-#   a == b   !a   "k" in t          [:op, "==", a, b]  [:op, "!", a]  [:op, "in", "k", t]
+#   a == b   !a   "k" in t          [:op, :eq, a, b]  [:op, :not, a]  [:op, :in, "k", t]
 #   c ? a : b                       [:cond, c, a, b]
 #   _("text")                       "text"
 #
@@ -52,6 +52,11 @@ def tokens (src):
             out.append((k, m.group(k)))
     out.append(('eof', ''))
     return out
+
+# The operators of Squirrel as plain tags of the data (`:eq`, not `:"=="`).
+OPS = {'||':'or', '&&':'and', '|':'bor', '&':'band', '==':'eq', '!=':'ne',
+       '<':'lt', '>':'gt', '<=':'le', '>=':'ge', 'in':'in', '+':'add',
+       '-':'sub', '*':'mul', '/':'div', '!':'not', 'neg':'neg'}
 
 BINARY = [      # from the lowest precedence
     ['||'], ['&&'], ['|'], ['&'], ['==', '!='],
@@ -145,17 +150,17 @@ class Parser:
         while self.peek()[1] in BINARY[lvl] and self.peek()[0] in ('op','id'):
             op = self.next()[1]
             b = self.binary(lvl+1)
-            a = [Tag('op'), op, a, b]
+            a = [Tag('op'), Tag(OPS[op]), a, b]
         return a
 
     def unary (self):
         if self.accept('!'):
-            return [Tag('op'), '!', self.unary()]
+            return [Tag('op'), Tag(OPS['!']), self.unary()]
         if self.accept('-'):
             v = self.unary()
             if isinstance(v, (int,float)) and not isinstance(v, bool):
                 return -v
-            return [Tag('op'), 'neg', v]
+            return [Tag('op'), Tag(OPS['neg']), v]
         return self.postfix()
 
     def postfix (self):
@@ -198,7 +203,7 @@ class Parser:
                 if path[0] == 'wait':
                     return [Tag('wait')] + args
                 return [Tag('do'), Tag(path[0])] + args
-            return [Tag('call'), '.'.join(path[:-1]), Tag(path[-1])] + args
+            return [Tag('call'), Tag('.'.join(path[:-1])), Tag(path[-1])] + args
         if self.peek()[1] == '[':
             raise Unsupported('an index')
         return [Tag('get'), '.'.join(path)]

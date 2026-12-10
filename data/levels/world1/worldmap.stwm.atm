@@ -106,7 +106,7 @@
                 [:do, :go_underground, true],
                 [
                     :call,
-                    "worldmap.settings",
+                    :worldmap.settings,
                     :fade_to_ambient_light,
                     0.4,
                     0.45,
@@ -129,7 +129,7 @@
                 [:do, :go_underground, false],
                 [
                     :call,
-                    "worldmap.settings",
+                    :worldmap.settings,
                     :fade_to_ambient_light,
                     1,
                     1,
@@ -162,7 +162,7 @@
                 [:do, :go_underground, false],
                 [
                     :call,
-                    "worldmap.settings",
+                    :worldmap.settings,
                     :fade_to_ambient_light,
                     1,
                     1,
@@ -185,7 +185,7 @@
                 [:do, :go_underground, true],
                 [
                     :call,
-                    "worldmap.settings",
+                    :worldmap.settings,
                     :fade_to_ambient_light,
                     0.4,
                     0.45,
@@ -204,7 +204,7 @@
             z_pos = 50,
             blocking = false,
             invisible_tile = true,
-            script = [[:call, "Effect", :fade_out, 1]],
+            script = [[:call, :Effect, :fade_out, 1]],
             apply_to_direction = "south",
             x = 28,
             y = 30,

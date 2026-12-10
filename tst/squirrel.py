@@ -32,13 +32,13 @@ ok('Text.set_text(_("Hello"));', [['call', 'Text', 'set_text', 'Hello']])
 ok('settings.ambient_r <- 0.5;', [['set', 'settings.ambient_r', 0.5]])
 ok('// a comment\n///Effect.x(1);\nwait(1); /* b */', [['wait', 1]])
 ok('if (state.treasure == true){\n  a.b();\n}',
-    [['if', ['op', '==', ['get', 'state.treasure'], True], [['call', 'a', 'b']], []]])
+    [['if', ['op', 'eq', ['get', 'state.treasure'], True], [['call', 'a', 'b']], []]])
 ok('if(! ("treasure" in state)){ state.treasure <- false; } else x.y();',
-    [['if', ['op', '!', ['op', 'in', 'treasure', ['get', 'state']]],
+    [['if', ['op', 'not', ['op', 'in', 'treasure', ['get', 'state']]],
         [['set', 'state.treasure', False]], [['call', 'x', 'y']]]])
 ok('state.v <- ("v" in state ? (state.v | DIR_SOUTH) : DIR_SOUTH);',
     [['set', 'state.v', ['cond', ['op', 'in', 'v', ['get', 'state']],
-        ['op', '|', ['get', 'state.v'], ['get', 'DIR_SOUTH']], ['get', 'DIR_SOUTH']]]])
+        ['op', 'bor', ['get', 'state.v'], ['get', 'DIR_SOUTH']], ['get', 'DIR_SOUTH']]]])
 ok('logo <- FloatingImage("images/logo.png");',
     [['set', 'logo', ['do', 'FloatingImage', 'images/logo.png']]])
 

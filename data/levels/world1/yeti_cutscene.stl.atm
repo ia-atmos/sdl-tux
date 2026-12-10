@@ -11,8 +11,8 @@
         name = "main",
         init_script = [
             [:do, :import, "levels/world1/yeti_cutscene.nut"],
-            [:call, "Text", :set_anchor_point, 7],
-            [:call, "Text", :set_anchor_offset, 0, -160],
+            [:call, :Text, :set_anchor_point, 7],
+            [:call, :Text, :set_anchor_offset, 0, -160],
             [:do, :trigger_state, "start"],
         ],
         :ambient_light [color = [0.9999999, 0.9999999, 0.9999999]],

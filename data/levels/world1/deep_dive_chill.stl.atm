@@ -273,19 +273,19 @@
         ],
         :pushbutton [
             z_pos = -99,
-            script = [[:call, "dam1", :goto_node, 1]],
+            script = [[:call, :dam1, :goto_node, 1]],
             x = 6464,
             y = 1488,
         ],
         :pushbutton [
             z_pos = -99,
-            script = [[:call, "dam2", :goto_node, 1]],
+            script = [[:call, :dam2, :goto_node, 1]],
             x = 7744,
             y = 752,
         ],
         :scripttrigger [
             oneshot = true,
-            script = [[:call, "lift", :start_moving]],
+            script = [[:call, :lift, :start_moving]],
             button = false,
             width = 64,
             height = 32,
@@ -301,7 +301,7 @@
             y = 1792,
         ],
         :scripttrigger [
-            script = [[:call, "Camera", :ease_scale, 1.2, 1, "EaseSineInOut"]],
+            script = [[:call, :Camera, :ease_scale, 1.2, 1, "EaseSineInOut"]],
             button = false,
             width = 32,
             height = 224,
@@ -309,7 +309,7 @@
             y = 1696,
         ],
         :scripttrigger [
-            script = [[:call, "Camera", :ease_scale, 1.2, 1, "EaseQuadInOut"]],
+            script = [[:call, :Camera, :ease_scale, 1.2, 1, "EaseQuadInOut"]],
             button = false,
             width = 32,
             height = 192,
@@ -317,7 +317,7 @@
             y = 1792,
         ],
         :scripttrigger [
-            script = [[:call, "Camera", :ease_scale, 1, 1, "EaseQuadOut"]],
+            script = [[:call, :Camera, :ease_scale, 1, 1, "EaseQuadOut"]],
             button = false,
             width = 480,
             height = 32,
@@ -325,7 +325,7 @@
             y = 2912,
         ],
         :scripttrigger [
-            script = [[:call, "Camera", :ease_scale, 1.2, 1, "EaseQuadOut"]],
+            script = [[:call, :Camera, :ease_scale, 1.2, 1, "EaseQuadOut"]],
             button = false,
             width = 480,
             height = 32,
@@ -333,7 +333,7 @@
             y = 2144,
         ],
         :scripttrigger [
-            script = [[:call, "Camera", :ease_scale, 1, 1, "EaseQuadInOut"]],
+            script = [[:call, :Camera, :ease_scale, 1, 1, "EaseQuadInOut"]],
             button = false,
             width = 544,
             height = 32,
@@ -341,7 +341,7 @@
             y = 2144,
         ],
         :scripttrigger [
-            script = [[:call, "Camera", :ease_scale, 1.2, 1, "EaseQuadInOut"]],
+            script = [[:call, :Camera, :ease_scale, 1.2, 1, "EaseQuadInOut"]],
             button = false,
             width = 544,
             height = 32,
@@ -357,7 +357,7 @@
         ],
         :secretarea [
             fade_tilemap = "secret2",
-            script = [[:call, "secret2_cover", :fade, 0, 1]],
+            script = [[:call, :secret2_cover, :fade, 0, 1]],
             width = 544,
             height = 448,
             x = 12064,

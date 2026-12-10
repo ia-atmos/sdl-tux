@@ -255,7 +255,7 @@
         ],
         :pushbutton [
             z_pos = -99,
-            script = [[:call, "lift3", :start_moving]],
+            script = [[:call, :lift3, :start_moving]],
             x = 10752,
             y = 1104,
         ],
@@ -263,7 +263,7 @@
             script = [
                 [
                     :call,
-                    "Level",
+                    :Level,
                     :spawn_transition,
                     "secretexit",
                     "main",
@@ -283,10 +283,10 @@
                     "state.fork_secret_v2",
                     [
                         :cond,
-                        [:op, "in", "fork_secret_v2", [:get, "state"]],
+                        [:op, :in, "fork_secret_v2", [:get, "state"]],
                         [
                             :op,
-                            "|",
+                            :bor,
                             [:get, "state.fork_secret_v2"],
                             [:get, "SPECIALTILE_DIR_SOUTH"],
                         ],
@@ -309,7 +309,7 @@
         ],
         :secretarea [
             fade_tilemap = "secret1",
-            script = [[:call, "secret1_cover", :fade, 0, 1]],
+            script = [[:call, :secret1_cover, :fade, 0, 1]],
             width = 448,
             height = 160,
             x = 5024,
@@ -453,7 +453,7 @@
         :spawnpoint [name = "secretexit", x = 14336, y = 1152],
         :switch [
             z_pos = 1,
-            script = [[:call, "lift1", :goto_node, 1], [:call, "lift2", :goto_node, 1]],
+            script = [[:call, :lift1, :goto_node, 1], [:call, :lift2, :goto_node, 1]],
             sprite = "/images/objects/switch/switch.sprite",
             x = 4992,
             y = 768,
@@ -1393,7 +1393,7 @@
             script = [
                 [
                     :call,
-                    "Level",
+                    :Level,
                     :spawn_transition,
                     "main",
                     "secretexit",
@@ -1413,17 +1413,17 @@
                     "state.fork_secret_v2",
                     [
                         :cond,
-                        [:op, "in", "fork_secret_v2", [:get, "state"]],
+                        [:op, :in, "fork_secret_v2", [:get, "state"]],
                         [
                             :op,
-                            "|",
+                            :bor,
                             [:get, "state.fork_secret_v2"],
                             [:get, "SPECIALTILE_DIR_NORTH"],
                         ],
                         [:get, "SPECIALTILE_DIR_NORTH"],
                     ],
                 ],
-                [:call, "Tux", :trigger_sequence, "endsequence"],
+                [:call, :Tux, :trigger_sequence, "endsequence"],
             ],
             button = false,
             width = 32,

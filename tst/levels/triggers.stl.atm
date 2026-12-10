@@ -4240,7 +4240,7 @@
             y = 576,
             width = 32,
             height = 96,
-            script = [[:call, "Tux", :set_velocity, 0, -350]],
+            script = [[:call, :Tux, :set_velocity, 0, -350]],
         ],
         :scripttrigger [
             x = 500,
@@ -4249,11 +4249,11 @@
             height = 96,
             oneshot = true,
             script = [
-                [:call, "Tux", :add_coins, 1],
+                [:call, :Tux, :add_coins, 1],
                 [:wait, 0.3],
-                [:call, "Tux", :walk, -250],
+                [:call, :Tux, :walk, -250],
                 [:wait, 0.2],
-                [:call, "Tux", :add_coins, 10],
+                [:call, :Tux, :add_coins, 10],
             ],
         ],
         :scripttrigger [
@@ -4262,14 +4262,14 @@
             width = 64,
             height = 96,
             button = true,
-            script = [[:call, "Tux", :add_coins, 100], [:call, "Tux", :do_jump, -300]],
+            script = [[:call, :Tux, :add_coins, 100], [:call, :Tux, :do_jump, -300]],
         ],
         :scripttrigger [
             x = 700,
             y = 736,
             width = 32,
             height = 64,
-            script = [[:call, "Tux", :add_coins, 1000]],
+            script = [[:call, :Tux, :add_coins, 1000]],
         ],
     ],
 ]

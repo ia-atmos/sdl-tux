@@ -127,7 +127,7 @@
             script = [
                 [
                     :call,
-                    "Level",
+                    :Level,
                     :spawn_transition,
                     "tunnel",
                     "tunnel1",
@@ -144,7 +144,7 @@
             script = [
                 [
                     :call,
-                    "Level",
+                    :Level,
                     :spawn_transition,
                     "tunnel",
                     "tunnel2",
@@ -161,7 +161,7 @@
             script = [
                 [
                     :call,
-                    "Level",
+                    :Level,
                     :spawn_transition,
                     "tunnel",
                     "tunnel3",
@@ -178,7 +178,7 @@
             script = [
                 [
                     :call,
-                    "Level",
+                    :Level,
                     :spawn_transition,
                     "tunnel",
                     "tunnel4",
@@ -198,10 +198,10 @@
                     "state.slide_secret_v2",
                     [
                         :cond,
-                        [:op, "in", "slide_secret_v2", [:get, "state"]],
+                        [:op, :in, "slide_secret_v2", [:get, "state"]],
                         [
                             :op,
-                            "|",
+                            :bor,
                             [:get, "state.slide_secret_v2"],
                             [:get, "SPECIALTILE_DIR_WEST"],
                         ],
@@ -1524,7 +1524,7 @@
     ],
     :sector [
         name = "secret_exit",
-        init_script = [[:call, "Camera", :set_scale, 1.2]],
+        init_script = [[:call, :Camera, :set_scale, 1.2]],
         :ambient_light [color = [0.92, 0.96, 0.9999999]],
         :background [
             color = [0.9999999, 0.9999999, 0.9999999],
@@ -1592,8 +1592,8 @@
         :particles_snow [],
         :scripttrigger [
             script = [
-                [:call, "sector.settings", :fade_to_ambient_light, 1, 1, 1, 1],
-                [:call, "Camera", :scale, 1, 1],
+                [:call, :sector.settings, :fade_to_ambient_light, 1, 1, 1, 1],
+                [:call, :Camera, :scale, 1, 1],
             ],
             button = false,
             width = 32,
@@ -1605,7 +1605,7 @@
             script = [
                 [
                     :call,
-                    "Level",
+                    :Level,
                     :spawn_transition,
                     "tunnel",
                     "tunnel5",
@@ -1622,14 +1622,14 @@
             script = [
                 [
                     :call,
-                    "sector.settings",
+                    :sector.settings,
                     :fade_to_ambient_light,
                     0.92,
                     0.96,
                     1,
                     1,
                 ],
-                [:call, "Camera", :scale, 1.2, 1],
+                [:call, :Camera, :scale, 1.2, 1],
             ],
             button = false,
             width = 32,
@@ -1644,17 +1644,17 @@
                     "state.slide_secret_v2",
                     [
                         :cond,
-                        [:op, "in", "slide_secret_v2", [:get, "state"]],
+                        [:op, :in, "slide_secret_v2", [:get, "state"]],
                         [
                             :op,
-                            "|",
+                            :bor,
                             [:get, "state.slide_secret_v2"],
                             [:get, "SPECIALTILE_DIR_NORTH"],
                         ],
                         [:get, "SPECIALTILE_DIR_NORTH"],
                     ],
                 ],
-                [:call, "Tux", :trigger_sequence, "endsequence"],
+                [:call, :Tux, :trigger_sequence, "endsequence"],
             ],
             button = false,
             width = 32,
@@ -2138,7 +2138,7 @@
     ],
     :sector [
         name = "tunnel",
-        init_script = [[:call, "Camera", :set_scale, 1.2]],
+        init_script = [[:call, :Camera, :set_scale, 1.2]],
         :ambient_light [color = [0.92, 0.96, 1]],
         :background [
             color = [0.9999999, 0.9999999, 0.9999999],
@@ -2230,7 +2230,7 @@
             script = [
                 [
                     :call,
-                    "Level",
+                    :Level,
                     :spawn_transition,
                     "main",
                     "entrance1",
@@ -2244,7 +2244,7 @@
             y = 448,
         ],
         :scripttrigger [
-            script = [[:call, "Level", :spawn_transition, "main", "exit1", "circle"]],
+            script = [[:call, :Level, :spawn_transition, "main", "exit1", "circle"]],
             button = false,
             width = 32,
             height = 160,
@@ -2255,7 +2255,7 @@
             script = [
                 [
                     :call,
-                    "Level",
+                    :Level,
                     :spawn_transition,
                     "main",
                     "entrance2",
@@ -2269,7 +2269,7 @@
             y = 1088,
         ],
         :scripttrigger [
-            script = [[:call, "Level", :spawn_transition, "main", "exit2", "circle"]],
+            script = [[:call, :Level, :spawn_transition, "main", "exit2", "circle"]],
             button = false,
             width = 32,
             height = 128,
@@ -2280,7 +2280,7 @@
             script = [
                 [
                     :call,
-                    "Level",
+                    :Level,
                     :spawn_transition,
                     "secret_exit",
                     "secret",
@@ -2295,7 +2295,7 @@
         ],
         :secretarea [
             fade_tilemap = "secret1",
-            script = [[:call, "secret1_cover", :fade, 0, 1]],
+            script = [[:call, :secret1_cover, :fade, 0, 1]],
             width = 736,
             height = 224,
             x = 2752,
@@ -2303,7 +2303,7 @@
         ],
         :secretarea [
             fade_tilemap = "secret2",
-            script = [[:call, "secret2_cover", :fade, 0, 1]],
+            script = [[:call, :secret2_cover, :fade, 0, 1]],
             width = 384,
             height = 160,
             x = 4992,

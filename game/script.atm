@@ -83,8 +83,8 @@ func script.assign (env, path, v) {
 
 ;; The object named in a call: "Tux", "sector.Camera", "sector.settings".
 func script.object (env, name) {
-    val n = if name@(0, 7) ?? ("sector.") => name@(7, #) => name
-    env.objects@(key(n)) || throw :tux.script, "unknown object " ++ name
+    val n = if name ?? :sector => to.tag(to.string(name, true)@(7, #), true) => name
+    env.objects@n || throw :tux.script, string.format("unknown object %s", name)
 }
 
 func script.args (env, e, from) {
@@ -103,39 +103,39 @@ func script.eval (env, e) {
         :get     => script.lookup(env, e@1)
         :call    => {
             val o = script.object(env, e@1)
-            val m = o@(key(e@2)) || throw :tux.script, "unknown method " ++ e@1 ++ "." ++ e@2
+            val m = o@(e@2) || throw :tux.script, string.format("unknown method %s.%s", e@1, e@2)
             m(script.args(env, e, 3))
         }
         :do      => {
-            val f = env.funcs@(key(e@1)) || throw :tux.script, "unknown function " ++ e@1
+            val f = env.funcs@(e@1) || throw :tux.script, string.format("unknown function %s", e@1)
             f(script.args(env, e, 2))
         }
         :cond    => if script.truthy(script.eval(env, e@1)) => script.eval(env, e@2) => script.eval(env, e@3)
         :op      => {
             val op = e@1
             ifs {
-                op ?? ("!")   => !script.truthy(script.eval(env, e@2))
-                op ?? ("neg") => -script.eval(env, e@2)
-                op ?? ("&&")  => script.truthy(script.eval(env, e@2)) && script.truthy(script.eval(env, e@3))
-                op ?? ("||")  => script.truthy(script.eval(env, e@2)) || script.truthy(script.eval(env, e@3))
+                op == :not => !script.truthy(script.eval(env, e@2))
+                op == :neg => -script.eval(env, e@2)
+                op == :and => script.truthy(script.eval(env, e@2)) && script.truthy(script.eval(env, e@3))
+                op == :or  => script.truthy(script.eval(env, e@2)) || script.truthy(script.eval(env, e@3))
                 else => {
                     val a = script.eval(env, e@2)
                     val b = script.eval(env, e@3)
                     match op {
-                        ("==") => a ?? b
-                        ("!=") => a !? b
-                        ("<")  => a <  b
-                        (">")  => a >  b
-                        ("<=") => a <= b
-                        (">=") => a >= b
-                        ("+")  => a + b
-                        ("-")  => a - b
-                        ("*")  => a * b
-                        ("/")  => a / b
-                        ("|")  => a | b
-                        ("&")  => a & b
-                        ("in") => (b ?? :table) && (b@(if a ?? :bytes => key(a) => a) != nil)
-                        else => throw :tux.script, "unknown operator " ++ op
+                        :eq   => a ?? b
+                        :ne   => a !? b
+                        :lt   => a <  b
+                        :gt   => a >  b
+                        :le   => a <= b
+                        :ge   => a >= b
+                        :add  => a + b
+                        :sub  => a - b
+                        :mul  => a * b
+                        :div  => a / b
+                        :bor  => a | b
+                        :band => a & b
+                        :in   => (b ?? :table) && (b@(if a ?? :bytes => key(a) => a) != nil)
+                        else => throw :tux.script, string.format("unknown operator %s", op)
                     }
                 }
             }

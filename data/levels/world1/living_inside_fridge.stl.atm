@@ -10,7 +10,7 @@
     statistics = [enable_coins = true, enable_secrets = true],
     :sector [
         name = "main",
-        init_script = [[:call, "Camera", :set_scale, 1.2]],
+        init_script = [[:call, :Camera, :set_scale, 1.2]],
         :ambient_light [color = [0.4, 0.45, 0.6]],
         :background [
             color = [0.9999999, 0.9999999, 0.9999999],
@@ -181,7 +181,7 @@
         ],
         :scripttrigger [
             oneshot = true,
-            script = [[:call, "Camera", :set_mode, "manual"]],
+            script = [[:call, :Camera, :set_mode, "manual"]],
             button = false,
             width = 32,
             height = 256,
@@ -195,17 +195,17 @@
                     "state.fridge_secret_v2",
                     [
                         :cond,
-                        [:op, "in", "fridge_secret_v2", [:get, "state"]],
+                        [:op, :in, "fridge_secret_v2", [:get, "state"]],
                         [
                             :op,
-                            "|",
+                            :bor,
                             [:get, "state.fridge_secret_v2"],
                             [:get, "SPECIALTILE_DIR_SOUTH"],
                         ],
                         [:get, "SPECIALTILE_DIR_SOUTH"],
                     ],
                 ],
-                [:call, "Tux", :trigger_sequence, "endsequence"],
+                [:call, :Tux, :trigger_sequence, "endsequence"],
             ],
             button = false,
             width = 32,
@@ -220,10 +220,10 @@
                     "state.fridge_secret_v2",
                     [
                         :cond,
-                        [:op, "in", "fridge_secret_v2", [:get, "state"]],
+                        [:op, :in, "fridge_secret_v2", [:get, "state"]],
                         [
                             :op,
-                            "|",
+                            :bor,
                             [:get, "state.fridge_secret_v2"],
                             [:get, "SPECIALTILE_DIR_WEST"],
                         ],
@@ -239,7 +239,7 @@
         ],
         :secretarea [
             fade_tilemap = "secret1",
-            script = [[:call, "secret1_cover", :fade, 0, 1]],
+            script = [[:call, :secret1_cover, :fade, 0, 1]],
             width = 608,
             height = 256,
             x = 5888,

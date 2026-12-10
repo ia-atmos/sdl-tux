@@ -12,9 +12,9 @@
         name = "main",
         init_script = [
             [:wait, 1],
-            [:call, "Tux", :trigger_sequence, "endsequence"],
+            [:call, :Tux, :trigger_sequence, "endsequence"],
             [:wait, 2],
-            [:call, "Tux", :trigger_sequence, "stoptux"],
+            [:call, :Tux, :trigger_sequence, "stoptux"],
         ],
         :camera [name = "Camera", mode = "normal"],
         :spawnpoint [name = "main", x = 96, y = 608],
