@@ -7,10 +7,15 @@ pin data = [
     root = "data",          ;; where the converted data is
 ]
 
-;; A text of the data as the key of a table of names: its tag (strings are
-;; keys by identity).
+;; A name of the data as the key of a table of names (strings are keys by
+;; identity): `"left"` -> `:left`.
 func data.key (s) {
-    if s => to.tag(s, true) => nil
+    if s => to.tag(s, :name) => nil
+}
+
+;; Any text, as a path, as the key of a cache: a tag named by its hash.
+func data.hash (s) {
+    to.tag(s, :hash)
 }
 
 ;; A data file, as the value written in it. A path that starts with `/`

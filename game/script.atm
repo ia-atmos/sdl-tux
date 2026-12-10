@@ -47,7 +47,7 @@ pin script = []
 
 ;; A name of a script as the key of a table of names (a tag).
 val func key (s) {
-    if s ?? :tag => s => to.tag(s, true)
+    if s ?? :tag => s => to.tag(s, :name)
 }
 
 func script.truthy (v) {
@@ -83,7 +83,7 @@ func script.assign (env, path, v) {
 
 ;; The object named in a call: "Tux", "sector.Camera", "sector.settings".
 func script.object (env, name) {
-    val n = if name ?? :sector => to.tag(to.string(name, true)@(7, #), true) => name
+    val n = if name ?? :sector => to.tag(to.string(name, true)@(7, #), :name) => name
     env.objects@n || throw :tux.script, string.format("unknown object %s", name)
 }
 

@@ -42,10 +42,10 @@ func timer_progress (t) {
 ;; offset, or nil if there is no such action.
 func sprite_box (path, action) {
     val p = if path@0 == '/' => path => ("/" ++ path)
-    if sprites@(data.key(p)) == nil {
-        set sprites@(data.key(p)) = data.load(p)
+    if sprites@(data.hash(p)) == nil {
+        set sprites@(data.hash(p)) = data.load(p)
     }
-    val spr = sprites@(data.key(p))
+    val spr = sprites@(data.hash(p))
     var act
     loop _,a in spr {
         if (a ?? :table) && (tag(a) == :action) && (a.name ?? action) {
@@ -74,10 +74,10 @@ func sprite_box (path, action) {
 ;; nil is the one that a new sprite has: "default", or else the first one.
 func sprite_hitbox (path, action) {
     val p = if path@0 == '/' => path => ("/" ++ path)
-    if sprites@(data.key(p)) == nil {
-        set sprites@(data.key(p)) = data.load(p)
+    if sprites@(data.hash(p)) == nil {
+        set sprites@(data.hash(p)) = data.load(p)
     }
-    val spr = sprites@(data.key(p))
+    val spr = sprites@(data.hash(p))
     var act
     loop _,a in spr {
         if (a ?? :table) && (tag(a) == :action) {
@@ -112,10 +112,10 @@ func sprite_hitbox (path, action) {
 ;; frames of the other): its number of frames, fps, loops, and loop frame.
 func sprite_action (path, name) {
     val p = if path@0 == '/' => path => ("/" ++ path)
-    if sprites@(data.key(p)) == nil {
-        set sprites@(data.key(p)) = data.load(p)
+    if sprites@(data.hash(p)) == nil {
+        set sprites@(data.hash(p)) = data.load(p)
     }
-    val spr = sprites@(data.key(p))
+    val spr = sprites@(data.hash(p))
     var act
     loop _,a in spr {
         if (a ?? :table) && (tag(a) == :action) && (a.name ?? name) {

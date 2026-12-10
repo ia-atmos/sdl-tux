@@ -33,12 +33,12 @@ pin view = [
 ;; The index of an image of the data, by its path in the data
 ;; (`images/tiles/...`), loaded once.
 func view.image (path) {
-    if view.index@(data.key(path)) == nil {
-        set view.imgs@(data.key(path)) = sdl.image(view.assets ++ "/" ++ path)
-        set view.index@(data.key(path)) = view.n
+    if view.index@(data.hash(path)) == nil {
+        set view.imgs@(data.hash(path)) = sdl.image(view.assets ++ "/" ++ path)
+        set view.index@(data.hash(path)) = view.n
         set view.n += 1
     }
-    val i, img = view.index@(data.key(path)), view.imgs@(data.key(path))
+    val i, img = view.index@(data.hash(path)), view.imgs@(data.hash(path))
     if img {
         `td_img((int) $i.u.i, $img);`
     }
@@ -63,7 +63,7 @@ func view.tiles (strf) {
                         val func frame (im) {
                             val path, x, y, w, h = if im ?? :table => (im@0, im@1, im@2, im@3, im@4) => (im, 0, 0, nil, nil)
                             val i = view.image("images/" ++ path)
-                            val img = view.imgs@(data.key("images/" ++ path))
+                            val img = view.imgs@(data.hash("images/" ++ path))
                             val iw, ih = sdl.size(img)
                             val fw, fh = w || iw, h || ih
                             `td_frame((int) $id.u.i, (int) $i.u.i, (int) a_dbl($x), (int) a_dbl($y), (int) a_dbl($fw), (int) a_dbl($fh));`
@@ -145,7 +145,7 @@ func view.sprite (dir, file, ptr) {
                     ```
                     loop k,f in imgs {
                         val i = view.image(dir ++ f)
-                        val iw, ih = sdl.size(view.imgs@(data.key(dir ++ f)))
+                        val iw, ih = sdl.size(view.imgs@(data.hash(dir ++ f)))
                         `imgs[$k.u.i] = (int) $i.u.i; ws[$k.u.i] = (int) a_dbl($iw); hs[$k.u.i] = (int) a_dbl($ih);`
                     }
                     ```
@@ -162,9 +162,9 @@ func view.sprite (dir, file, ptr) {
 ;; The data of a sprite of the data (`images/...sprite`, or an image), once.
 func view.data (path) {
     val p = if path@0 == '/' => ("" ++ path@(1, #)) => path
-    if view.sprs@(data.key(p)) == nil {
-        set view.sprs@(data.key(p)) = `:atmos a_nat(calloc(1, sizeof(TsData)), free, "TsData")`
-        val d = view.sprs@(data.key(p))
+    if view.sprs@(data.hash(p)) == nil {
+        set view.sprs@(data.hash(p)) = `:atmos a_nat(calloc(1, sizeof(TsData)), free, "TsData")`
+        val d = view.sprs@(data.hash(p))
         if vector.find(p, ".sprite") {
             val parts = vector.slices(p, "/")
             val file = parts@#
@@ -172,11 +172,11 @@ func view.data (path) {
             view.sprite(dir, file, d)
         } else {
             val i = view.image(p)
-            val w, h = sdl.size(view.imgs@(data.key(p)))
+            val w, h = sdl.size(view.imgs@(data.hash(p)))
             `ts_from_image((TsData*) a_nat_ptr($d), (int) $i.u.i, (int) a_dbl($w), (int) a_dbl($h));`
         }
     }
-    view.sprs@(data.key(p))
+    view.sprs@(data.hash(p))
 }
 
 ;; The drawables of a sector, in the order of its objects.

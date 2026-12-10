@@ -19,7 +19,7 @@ if input && (input !? ("")) && (input !? ("-")) {
     loop _,item in vector.slices(input, ",") {
         val f = vector.slices(item, ":")
         val t = to.number(f@0)
-        val c = CONTROLS@(to.tag(f@1, true)) || throw :tux.input, "invalid control " ++ f@1
+        val c = CONTROLS@(to.tag(f@1, :name)) || throw :tux.input, "invalid control " ++ f@1
         if keys@t == nil {
             set keys@t = []
         }
