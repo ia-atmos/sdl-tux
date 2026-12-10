@@ -1218,7 +1218,7 @@ task BadGuy (life, objs, o, cls, uid) {
             val g = `:number tg_tux.grabbed_object ? tg_tux.grabbed_object->id : -1`
             val tg = life.byid@g
             if (g > 0) && tg && (tg.pub.kind == :badguy) {
-                val pd = `:number tg_tux.dir`
+                val pd = O.dir_tag(`:number tg_tux.dir`)
                 emit @tg :ungrab [pd]
                 `tx_player_stop_grabbing(&tg_tux);`
                 emit @tg :kill_fall
