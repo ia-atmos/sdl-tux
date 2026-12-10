@@ -1,14 +1,23 @@
 ;; The data of the game: files read with `X.load`.
 
+import string, io, to
+val X = import data             ;; the standard `data` (load), as `data` is the table of the game
+
 pin data = [
     root = "data",          ;; where the converted data is
 ]
+
+;; A text of the data as the key of a table of names: its tag (strings are
+;; keys by identity).
+func data.key (s) {
+    if s => to.tag(s, true) => nil
+}
 
 ;; A data file, as the value written in it. A path that starts with `/`
 ;; is relative to the data of the game (`/levels/world1/x.stl`); any
 ;; other is a file as it is (`tst/levels/empty.stl`).
 func data.load (path) {
-    val full = if string.sub(path,0,0) == "/" => data.root ++ path ++ ".atm" => path ++ ".atm"
+    val full = if path@0 == '/' => data.root ++ path ++ ".atm" => path ++ ".atm"
     pin f = io.open(full) || throw :tux.data, "cannot open " ++ full
     val src = io.read(f, :all)
     io.close(f)
@@ -47,10 +56,10 @@ func data.tileset (path) {
         }
     }
     loop _,t in src {
-        if type(t) != :table {
+        if t !? :table {
             ;; a field of the tileset
         } else {
-            match t.tag {
+            match tag(t) {
                 :tile => {
                     var a = 0
                     if t.solid    { set a = a | TILE.SOLID }

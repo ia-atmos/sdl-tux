@@ -6,6 +6,8 @@
 ;;      LEVEL   /levels/world1/journey_begins.stl, or tst/levels/empty.stl
 ;;      INPUT   "tick:control:value,...": "50:right:1,150:jump:1,170:jump:0"
 
+import string, to, os, vector
+
 val S = import "../game/session.atm"
 val CONTROLS, status, Session = S.CONTROLS, S.status, S.Session
 
@@ -13,15 +15,15 @@ val path, ticks, input = ...
 
 ;; the input: tick -> [[control, value], ...]
 pin keys = []
-if input && (input != "") && (input != "-") {
-    loop _,item in string.split(input, ",") {
-        val f = string.split(item, ":")
-        val t = tonumber(f@0)
-        val c = CONTROLS@(f@1) || throw :tux.input, "invalid control " ++ f@1
+if input && (input !? ("")) && (input !? ("-")) {
+    loop _,item in vector.slices(input, ",") {
+        val f = vector.slices(item, ":")
+        val t = to.number(f@0)
+        val c = CONTROLS@(to.tag(f@1, true)) || throw :tux.input, "invalid control " ++ f@1
         if keys@t == nil {
             set keys@t = []
         }
-        set keys@t@+ = [c, tonumber(f@2)]
+        set keys@t@+ = [c, to.number(f@2)]
     }
 }
 
@@ -40,6 +42,6 @@ spawn {
 }
 pin session = spawn Session(path)
 
-loop i in (1, tonumber(ticks)) {
+loop i in (1, to.number(ticks) + 1) {
     emit :step (keys@i || [])
 }

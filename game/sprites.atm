@@ -2,6 +2,8 @@
 ;; actions, and their animation, which ends some behaviors in the original
 ;; (`Sprite::animation_done`); and the timers of the original.
 
+import string, math
+
 val D = import "data.atm"
 val data = D.data
 
@@ -39,20 +41,20 @@ func timer_progress (t) {
 ;; The box of an action of a sprite: [x, y, w, h], the hitbox and its
 ;; offset, or nil if there is no such action.
 func sprite_box (path, action) {
-    val p = if string.sub(path, 0, 0) == "/" => path => ("/" ++ path)
-    if sprites@p == nil {
-        set sprites@p = data.load(p)
+    val p = if path@0 == '/' => path => ("/" ++ path)
+    if sprites@(data.key(p)) == nil {
+        set sprites@(data.key(p)) = data.load(p)
     }
-    val spr = sprites@p
+    val spr = sprites@(data.key(p))
     var act
     loop _,a in spr {
-        if (type(a) == :table) && (a.tag == :action) && (a.name == action) {
+        if (a ?? :table) && (tag(a) == :action) && (a.name ?? action) {
             set act = a
         }
     }
     if act && !act.hitbox && act.mirror_action {
         loop _,a in spr {
-            if (type(a) == :table) && (a.tag == :action) && (a.name == act.mirror_action) {
+            if (a ?? :table) && (tag(a) == :action) && (a.name ?? act.mirror_action) {
                 set act = a
             }
         }
@@ -71,18 +73,18 @@ func sprite_box (path, action) {
 ;; The hitbox of an action of a sprite: its width and height. The action
 ;; nil is the one that a new sprite has: "default", or else the first one.
 func sprite_hitbox (path, action) {
-    val p = if string.sub(path, 0, 0) == "/" => path => ("/" ++ path)
-    if sprites@p == nil {
-        set sprites@p = data.load(p)
+    val p = if path@0 == '/' => path => ("/" ++ path)
+    if sprites@(data.key(p)) == nil {
+        set sprites@(data.key(p)) = data.load(p)
     }
-    val spr = sprites@p
+    val spr = sprites@(data.key(p))
     var act
     loop _,a in spr {
-        if (type(a) == :table) && (a.tag == :action) {
+        if (a ?? :table) && (tag(a) == :action) {
             if (action == nil) && (act == nil) {
                 set act = a
             }
-            if a.name == (action || "default") {
+            if a.name ?? (action || "default") {
                 set act = a
             }
         }
@@ -90,7 +92,7 @@ func sprite_hitbox (path, action) {
     ;; a mirror action has the hitbox of the other, if not its own
     if act && !act.hitbox && act.mirror_action {
         loop _,a in spr {
-            if (type(a) == :table) && (a.tag == :action) && (a.name == act.mirror_action) {
+            if (a ?? :table) && (tag(a) == :action) && (a.name ?? act.mirror_action) {
                 set act = a
             }
         }
@@ -109,14 +111,14 @@ func sprite_hitbox (path, action) {
 ;; An action of a sprite, as its data has it (a mirror action has the
 ;; frames of the other): its number of frames, fps, loops, and loop frame.
 func sprite_action (path, name) {
-    val p = if string.sub(path, 0, 0) == "/" => path => ("/" ++ path)
-    if sprites@p == nil {
-        set sprites@p = data.load(p)
+    val p = if path@0 == '/' => path => ("/" ++ path)
+    if sprites@(data.key(p)) == nil {
+        set sprites@(data.key(p)) = data.load(p)
     }
-    val spr = sprites@p
+    val spr = sprites@(data.key(p))
     var act
     loop _,a in spr {
-        if (type(a) == :table) && (a.tag == :action) && (a.name == name) {
+        if (a ?? :table) && (tag(a) == :action) && (a.name ?? name) {
             set act = a
         }
     }
@@ -126,7 +128,7 @@ func sprite_action (path, name) {
     var imgs = act.images
     if act.mirror_action {
         loop _,a in spr {
-            if (type(a) == :table) && (a.tag == :action) && (a.name == act.mirror_action) {
+            if (a ?? :table) && (tag(a) == :action) && (a.name ?? act.mirror_action) {
                 set imgs = a.images
             }
         }

@@ -17,7 +17,10 @@
 ;; glinting badguys, grabbed ones, wind, ice physics on ice tiles, and the
 ;; dead script.
 
-val TILE   = (import "data.atm").TILE
+import math
+
+val D = import "data.atm"
+val data, TILE = D.data, D.TILE
 val script = (import "script.atm").script
 val SP = import "sprites.atm"
 val O = import "object.atm"
@@ -200,7 +203,7 @@ task BadGuy (life, objs, o, cls, uid) {
         `tg_look_del($l.u.i);`
     }
 
-    val start_dir = DIRS@(o.direction) || DIR.AUTO
+    val start_dir = DIRS@(data.key(o.direction)) || DIR.AUTO
     pin b = [
         state = BG.INIT, dir = if start_dir == DIR.AUTO => DIR.LEFT => start_dir,
         initialized = false, on_ground = false, nx = 0, ny = 0,
@@ -224,7 +227,7 @@ task BadGuy (life, objs, o, cls, uid) {
         `TG_PHYS($id.u.i).gravity_enabled_flag = 0;`
     }
     val bdir = b.dir
-    `tg_bg_new($id.u.i, (uint32_t) $uid.u.i, A_STR_OF($name)->s, (int) $bdir.u.i);`
+    `tg_bg_new($id.u.i, (uint32_t) $uid.u.i, $name:text, (int) $bdir.u.i);`
 
     ;; the physic, in C
     val func vx ()  { `:number TG_PHYS($id.u.i).vx` }
@@ -243,11 +246,11 @@ task BadGuy (life, objs, o, cls, uid) {
             return nil              ;; no such action: no change
         }
         val lp = loops || -1
-        if (b.anim.act == nil) || (b.anim.name != act) {
+        if (b.anim.act == nil) || (b.anim.name !? act) {
             SP.anim_set(b.anim, sprite, act, lp)
             set b.anim.name = act
         }
-        `tg_look_action_loops($l.u.i, A_STR_OF($act)->s, (int) $lp.u.i);`
+        `tg_look_action_loops($l.u.i, $act:text, (int) $lp.u.i);`
         `tg_obj_size($id.u.i, (float) a_dbl($aw), (float) a_dbl($ah));`
     }
     val func set_dir (d) {
@@ -544,14 +547,14 @@ task BadGuy (life, objs, o, cls, uid) {
         base_active_update()
         val d = DIR_NAME@(b.dir)
         val act = b.anim.name
-        if ((act == "left-up") || (act == "right-up")) && SP.anim_done(b.anim) {
+        if ((act ?? ("left-up")) || (act ?? ("right-up"))) && SP.anim_done(b.anim) {
             set_action(d)
         }
         val ground = `:boolean !tg_bsnow_free_below($id.u.i)`
         if ground && (vy() >= 64.0) {
             set_action(d ++ "-down")
         }
-        if !ground && ((b.anim.name == "left-down") || (b.anim.name == "right-down")) {
+        if !ground && ((b.anim.name ?? ("left-down")) || (b.anim.name ?? ("right-down"))) {
             set_action(d)
         }
         ;; left-right faux collision
@@ -759,7 +762,7 @@ task BadGuy (life, objs, o, cls, uid) {
             ;; it faces the other way than Tux, its loops continued
             val act = "ticking-" ++ DIR_NAME@(b.dir)
             set b.anim.name = act
-            `tg_look_action_loops($l.u.i, A_STR_OF($act)->s, -100);`
+            `tg_look_action_loops($l.u.i, $act:text, -100);`
             set b.colgroup_active = O.COL.DISABLED
             if b.state == BG.ACTIVE {
                 group(O.COL.DISABLED)
@@ -1236,7 +1239,7 @@ task BadGuy (life, objs, o, cls, uid) {
         }
     } with {
         ;; the sprite advances when it is drawn, after the step
-        loop on :stepped until ((b.state != BG.INIT) && (b.state != BG.INACTIVE)) {
+        loop on :stepped -> filter \{ ((b.state != BG.INIT) && (b.state != BG.INACTIVE)) } {
             SP.anim_update(b.anim)
         }
     } with {

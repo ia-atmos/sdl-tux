@@ -9,6 +9,8 @@
 ;;
 ;;      :stepped
 
+import math, string, to, vector
+
 val data   = (import "data.atm").data
 val script = (import "script.atm").script
 val SP = import "sprites.atm"
@@ -37,7 +39,7 @@ task Coin (life, objs, x, y) {
         `tg_obj_del($id.u.i);`
         `tg_look_del($l.u.i);`
     }
-    await :hit until (it@0 == O.PLAYER) && `:boolean tg_touches_player($id.u.i, -0.1f)`
+    await :hit -> filter \{ (it@0 == O.PLAYER) && `:boolean tg_touches_player($id.u.i, -0.1f)` }
     set O.status.coins = math.min(O.status.coins + 1, 9999)
     val px, py = `:number tg_objs[$id.u.i-1]->bbox.x1`, `:number tg_objs[$id.u.i-1]->bbox.y1`
     spawn @objs O.BouncyCoin(px, py, false, sprite)
@@ -50,13 +52,13 @@ pin BONUS = [NONE=0, GROWUP=1, FIRE=2, ICE=3, AIR=4, EARTH=5]
 ;; A field of the data of an object of a tile, a string of the original:
 ;; `(sprite "images/x.sprite") (data 1)` -> "images/x.sprite", 1.
 func tile_field (s, key) {
-    val i = string.find(s || "", "(" ++ key ++ " ")
+    val i = vector.find(s || "", "(" ++ key ++ " ")
     if i == nil {
         return nil
     }
-    val j = string.find(s, ")", i)
-    val v = string.sub(s, i + #key + 2, j - 1)
-    if string.sub(v, 0, 0) == "\"" => string.sub(v, 1, -2) => (tonumber(v) || v)
+    val j = vector.find(s, ")", i)
+    val v = s@(i + #key + 2, j)
+    if v@0 == '"' => ("" ++ v@(1, #v - 1)) => (to.number(v) || ("" ++ v))
 }
 
 ;; The contents of a bonus block by the data of its tile
@@ -318,14 +320,14 @@ task BonusBlock (life, objs, scripts, env, x, y, o) {
     val func try_open () {
         if !pub.empty {
             match o.contents {
-                "coin" => {
+                ("coin") => {
                     val id = b.id
                     spawn @objs O.BouncyCoin(x, `:number tg_obj_y($id.u.i)`, true, "images/objects/coin/coin.sprite")
                     set O.status.coins = math.min(O.status.coins + 1, 9999)
                 }
-                "script" => nil
+                ("script") => nil
                 else => {
-                    val bonus = GROWS@(o.contents)
+                    val bonus = GROWS@(data.key(o.contents))
                     if bonus {
                         ;; `raise_growup_bonus`, away from the player
                         val id = b.id
@@ -337,7 +339,7 @@ task BonusBlock (life, objs, scripts, env, x, y, o) {
                         }
                     } else {
                         val c = o.contents
-                        `fprintf(stderr, "bonus block: contents not done: %s\n", A_STR_OF($c)->s);`
+                        `fprintf(stderr, "bonus block: contents not done: %s\n", $c:text);`
                     }
                 }
             }
@@ -498,7 +500,7 @@ func bonus_of_level (o) {
     }
     val spr = if o.type => ("images/objects/bonus_block/" ++ o.type ++ "block.sprite")
                         => "images/objects/bonus_block/bonusblock.sprite"
-    [contents=c, hits=o.count || BONUS_HITS@(o.type) || 1,
+    [contents=c, hits=o.count || BONUS_HITS@(data.key(o.type)) || 1,
      script=o.script, sprite=o.sprite || spr, h=if o.sprite => 32.1 => 32]
 }
 
@@ -518,7 +520,7 @@ func brick_of_level (o) {
 ;; A brick of a tile, as its data gives it.
 func brick_of_tile (d) {
     val spr = tile_field(d, "sprite")
-    [breakable=(tile_field(d, "breakable") != "#f"),
+    [breakable=(tile_field(d, "breakable") !? ("#f")),
      sprite=spr || "images/objects/bonus_block/brick.sprite", h=if spr => 32.1 => 32]
 }
 
@@ -557,7 +559,7 @@ pin TUX = [
         `tx_player_use_scripting_controller(&tg_tux, a_truthy($yes));`
     },
     do_scripting_controller = \{
-        val c = CONTROLS@(it@0)
+        val c = CONTROLS@(data.key(it@0))
         val yes = script.truthy(it@1)
         if c != nil {
             `tx_player_do_scripting_controller(&tg_tux, (int) $c.u.i, a_truthy($yes));`
@@ -568,7 +570,7 @@ pin TUX = [
     },
     get_coins = \{ O.status.coins },
     trigger_sequence = \{
-        val seq = SEQS@(it@0)
+        val seq = SEQS@(data.key(it@0))
         if seq != nil {
             `tx_player_trigger_sequence(&tg_tux, (int) $seq.u.i, NULL);`
         }
@@ -581,7 +583,7 @@ pin TUX = [
 ;; since the update before.
 task Touch (f) {
     loop {
-        await :hit until it@0 == O.PLAYER
+        await :hit -> filter \{ it@0 == O.PLAYER }
         f()
         loop {
             await :update
@@ -589,7 +591,7 @@ task Touch (f) {
                 await :update
                 false
             } with {
-                await :hit until it@0 == O.PLAYER
+                await :hit -> filter \{ it@0 == O.PLAYER }
                 true
             }
             while again
@@ -641,7 +643,7 @@ task SequenceTrigger (life, o) {
         set life.byid@id = nil
         `tg_obj_del($id.u.i);`
     }
-    val seq = if o.sequence => SEQS@(o.sequence) => SEQ.END
+    val seq = if o.sequence => SEQS@(data.key(o.sequence)) => SEQ.END
     await Touch(\{
         `tx_player_trigger_sequence(&tg_tux, (int) $seq.u.i, NULL);`
     })
@@ -771,23 +773,23 @@ task Life (lvl, ts, cont, n) {
     var x, y
     var init
     loop _,s in lvl {
-        if (type(s) == :table) && (s.tag == :sector) && (s.name == "main") {
+        if (s ?? :table) && (tag(s) == :sector) && (s.name ?? ("main")) {
             set init = s.init_script
             loop k,o in s {
-                if (type(k) == :number) && (type(o) == :table) {
-                    if (o.tag == :tilemap) && o.solid {
+                if (k ?? :number) && (o ?? :table) {
+                    if (tag(o) == :tilemap) && o.solid {
                         val w, h, tiles = o.width, o.height, o.tiles
                         val ox, oy = O.map_offset(s, o)
                         `tg_map($tiles, $w.u.i, $h.u.i);`
                         `tg_sec.maps[tg_sec.maps_n-1]->offset = tx_vec((float) a_dbl($ox), (float) a_dbl($oy));`
                     }
-                    if (o.tag == :spawnpoint) && (o.name == "main") {
+                    if (tag(o) == :spawnpoint) && (o.name ?? ("main")) {
                         set x, y = o.x, o.y
                     }
-                    if B.BADGUYS@(o.tag) {
-                        spawn @objs B.BadGuy(life, objs, o, B.BADGUYS@(o.tag), B.uid_of(life, k))
+                    if B.BADGUYS@(tag(o)) {
+                        spawn @objs B.BadGuy(life, objs, o, B.BADGUYS@(tag(o)), B.uid_of(life, k))
                     }
-                    match o.tag {
+                    match tag(o) {
                         :coin          => spawn @objs Coin(life, objs, o.x, o.y)
                         :scripttrigger   => spawn @objs ScriptTrigger(life, scripts, env, o)
                         :sequencetrigger => spawn @objs SequenceTrigger(life, o)
@@ -808,9 +810,9 @@ task Life (lvl, ts, cont, n) {
         until id == 0
         val tx, ty = `:number tg_conv_px`, `:number tg_conv_py`
         match ts.objs@id@0 {
-            "coin"       => spawn @objs Coin(life, objs, tx, ty)
-            "bonusblock" => spawn @objs BonusBlock(life, objs, scripts, env, tx, ty, bonus_of_tile(ts.objs@id@1))
-            "brick"      => spawn @objs Brick(life, objs, tx, ty, brick_of_tile(ts.objs@id@1))
+            ("coin")       => spawn @objs Coin(life, objs, tx, ty)
+            ("bonusblock") => spawn @objs BonusBlock(life, objs, scripts, env, tx, ty, bonus_of_tile(ts.objs@id@1))
+            ("brick")      => spawn @objs Brick(life, objs, tx, ty, brick_of_tile(ts.objs@id@1))
         }
     }
 
@@ -833,7 +835,7 @@ task Life (lvl, ts, cont, n) {
             val e = await :step
             `tg_step_begin();`
             loop _,k in e {
-                if type(k) == :table {
+                if k ?? :table {
                     val c, v = k@0, k@1
                     `tg_key($c.u.i, $v.u.i);`
                 }

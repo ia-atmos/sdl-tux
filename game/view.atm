@@ -8,6 +8,8 @@
 ;; The images come from the data of the official game:
 ;; $TUX_ASSETS (default: ../official/supertux/data).
 
+import os, vector
+
 ```:prelude.h
 #include "game/draw.h"
 ```
@@ -31,12 +33,12 @@ pin view = [
 ;; The index of an image of the data, by its path in the data
 ;; (`images/tiles/...`), loaded once.
 func view.image (path) {
-    if view.index@path == nil {
-        set view.imgs@path = sdl.image(view.assets ++ "/" ++ path)
-        set view.index@path = view.n
+    if view.index@(data.key(path)) == nil {
+        set view.imgs@(data.key(path)) = sdl.image(view.assets ++ "/" ++ path)
+        set view.index@(data.key(path)) = view.n
         set view.n += 1
     }
-    val i, img = view.index@path, view.imgs@path
+    val i, img = view.index@(data.key(path)), view.imgs@(data.key(path))
     if img {
         `td_img((int) $i.u.i, $img);`
     }
@@ -51,17 +53,17 @@ func view.color (c, d) {
 ;; The tiles of the tileset in use, with their frames (`TileSetParser`).
 func view.tiles (strf) {
     loop _,t in strf {
-        if type(t) == :table {
-            match t.tag {
+        if t ?? :table {
+            match tag(t) {
                 :tile => {
                     val id = t.id
                     if `:boolean td_is_used((int) $id.u.i)` {
                         val fps = t.fps || 10
                         `td_tile((int) $id.u.i, (float) a_dbl($fps));`
                         val func frame (im) {
-                            val path, x, y, w, h = if type(im) == :table => (im@0, im@1, im@2, im@3, im@4) => (im, 0, 0, nil, nil)
+                            val path, x, y, w, h = if im ?? :table => (im@0, im@1, im@2, im@3, im@4) => (im, 0, 0, nil, nil)
                             val i = view.image("images/" ++ path)
-                            val img = view.imgs@("images/" ++ path)
+                            val img = view.imgs@(data.key("images/" ++ path))
                             val iw, ih = sdl.size(img)
                             val fw, fh = w || iw, h || ih
                             `td_frame((int) $id.u.i, (int) $i.u.i, (int) a_dbl($x), (int) a_dbl($y), (int) a_dbl($fw), (int) a_dbl($fh));`
@@ -106,7 +108,7 @@ func view.tiles (strf) {
 func view.sprite (dir, file, ptr) {
     val spr = data.load("/" ++ dir ++ file)
     loop _,a in spr {
-        if (type(a) == :table) && (a.tag == :action) {
+        if (a ?? :table) && (tag(a) == :action) {
             assert(!a.flip_action && !a.regions, "sprite: not supported in " ++ file)
             val name = a.name
             val nhit = if a.hitbox => #a.hitbox => 0
@@ -117,7 +119,7 @@ func view.sprite (dir, file, ptr) {
             val fam = a.family_name
             ```
             float hit[4] = { a_dbl($h0), a_dbl($h1), a_dbl($h2), a_dbl($h3) };
-            TsAction* act = ts_action((TsData*) a_nat_ptr($ptr) , A_STR_OF($name)->s, (int) $nhit.u.i, hit,
+            TsAction* act = ts_action((TsData*) a_nat_ptr($ptr) , $name:text, (int) $nhit.u.i, hit,
                 a_truthy($hf), (float) a_dbl($fps), a_truthy($hl), (int) a_dbl($loops),
                 a_truthy($hlf), (int) a_dbl($lf), ($fam.type == A_STR) ? A_STR_OF($fam)->s : NULL);
             ```
@@ -127,11 +129,11 @@ func view.sprite (dir, file, ptr) {
             ifs {
               a.mirror_action => {
                 val other = a.mirror_action
-                `ts_mirror((TsData*) a_nat_ptr($ptr), act, A_STR_OF($other)->s);`
+                `ts_mirror((TsData*) a_nat_ptr($ptr), act, $other:text);`
               }
               a.clone_action => {
                 val other = a.clone_action
-                `ts_clone((TsData*) a_nat_ptr($ptr), act, A_STR_OF($other)->s);`
+                `ts_clone((TsData*) a_nat_ptr($ptr), act, $other:text);`
               }
               else => {
                 if imgs {
@@ -143,7 +145,7 @@ func view.sprite (dir, file, ptr) {
                     ```
                     loop k,f in imgs {
                         val i = view.image(dir ++ f)
-                        val iw, ih = sdl.size(view.imgs@(dir ++ f))
+                        val iw, ih = sdl.size(view.imgs@(data.key(dir ++ f)))
                         `imgs[$k.u.i] = (int) $i.u.i; ws[$k.u.i] = (int) a_dbl($iw); hs[$k.u.i] = (int) a_dbl($ih);`
                     }
                     ```
@@ -159,22 +161,22 @@ func view.sprite (dir, file, ptr) {
 
 ;; The data of a sprite of the data (`images/...sprite`, or an image), once.
 func view.data (path) {
-    val p = if string.sub(path, 0, 0) == "/" => string.sub(path, 1) => path
-    if view.sprs@p == nil {
-        set view.sprs@p = `:value a_nat(calloc(1, sizeof(TsData)), free, "TsData")`
-        val d = view.sprs@p
-        if string.find(p, ".sprite") {
-            val parts = string.split(p, "/")
+    val p = if path@0 == '/' => ("" ++ path@(1, #)) => path
+    if view.sprs@(data.key(p)) == nil {
+        set view.sprs@(data.key(p)) = `:atmos a_nat(calloc(1, sizeof(TsData)), free, "TsData")`
+        val d = view.sprs@(data.key(p))
+        if vector.find(p, ".sprite") {
+            val parts = vector.slices(p, "/")
             val file = parts@#
-            val dir = string.sub(p, 0, #p - #file - 1)
+            val dir = "" ++ p@(0, #p - #file)
             view.sprite(dir, file, d)
         } else {
             val i = view.image(p)
-            val w, h = sdl.size(view.imgs@p)
+            val w, h = sdl.size(view.imgs@(data.key(p)))
             `ts_from_image((TsData*) a_nat_ptr($d), (int) $i.u.i, (int) a_dbl($w), (int) a_dbl($h));`
         }
     }
-    view.sprs@p
+    view.sprs@(data.key(p))
 }
 
 ;; The drawables of a sector, in the order of its objects.
@@ -185,11 +187,11 @@ func view.build (sec, strf, ntiles) {
 
     var solid = 0
     loop _,o in sec {
-        if type(o) == :table {
-            if BADGUYS@(o.tag) {
+        if o ?? :table {
+            if BADGUYS@(tag(o)) {
                 `td_look_level();`
             }
-            match o.tag {
+            match tag(o) {
                 :tilemap => {
                     val w, h = o.width, o.height
                     val z = o.z_pos || 0
@@ -212,15 +214,15 @@ func view.build (sec, strf, ntiles) {
                 }
                 :background => {
                     val func img (p) {
-                        if p => view.image(if string.sub(p, 0, 0) == "/" => string.sub(p, 1) => p) => -1
+                        if p => view.image(if p@0 == '/' => ("" ++ p@(1, #)) => p) => -1
                     }
                     val main = img(o.image || "images/background/misc/transparent_up.png")
                     val top, bot = img(o.image_top), img(o.image_bottom)
                     val al = match o.alignment {
-                        "left"   => `:number TD_LEFT_ALIGNMENT`
-                        "right"  => `:number TD_RIGHT_ALIGNMENT`
-                        "top"    => `:number TD_TOP_ALIGNMENT`
-                        "bottom" => `:number TD_BOTTOM_ALIGNMENT`
+                        ("left")   => `:number TD_LEFT_ALIGNMENT`
+                        ("right")  => `:number TD_RIGHT_ALIGNMENT`
+                        ("top")    => `:number TD_TOP_ALIGNMENT`
+                        ("bottom") => `:number TD_BOTTOM_ALIGNMENT`
                         else     => `:number TD_NO_ALIGNMENT`
                     }
                     val z = o.z_pos || -300
@@ -253,9 +255,9 @@ func view.build (sec, strf, ntiles) {
                     val t0, t1, t2, t3 = view.color(o.top_color, 0)
                     val b0, b1, b2, b3 = view.color(o.bottom_color, 0)
                     val dir = match o.direction {
-                        "horizontal"        => `:number TD_HORIZONTAL`
-                        "horizontal_sector" => `:number TD_HORIZONTAL_SECTOR`
-                        "vertical_sector"   => `:number TD_VERTICAL_SECTOR`
+                        ("horizontal")        => `:number TD_HORIZONTAL`
+                        ("horizontal_sector") => `:number TD_HORIZONTAL_SECTOR`
+                        ("vertical_sector")   => `:number TD_VERTICAL_SECTOR`
                         else                => `:number TD_VERTICAL`
                     }
                     val z = o.z_pos || -300
@@ -277,7 +279,7 @@ func view.build (sec, strf, ntiles) {
 ;; The view of a level: rebuilt at each life, drawn at each frame.
 task View (path) {
     ;; the sprite of Tux, once (its images stay loaded)
-    pin tux = `:value a_nat(&tp_data, NULL, "tp_data")`
+    pin tux = `:atmos a_nat(&tp_data, NULL, "tp_data")`
     view.sprite("images/creatures/tux/", "tux.sprite", tux)
     ```
     tp_ready = 1;
@@ -287,7 +289,7 @@ task View (path) {
     pin strf = data.load("/images/tiles.strf")
     var sec
     loop _,s in lvl {
-        if (type(s) == :table) && (s.tag == :sector) && (s.name == "main") {
+        if (s ?? :table) && (tag(s) == :sector) && (s.name ?? ("main")) {
             set sec = s
         }
     }
@@ -306,7 +308,7 @@ task View (path) {
             loop {
                 val i = `:number td_look_next()`
                 until i < 0
-                val d = view.data(`:value a_strz(tg_looks[$i.u.i].sprite)`)
+                val d = view.data(`:bytes tg_looks[$i.u.i].sprite`)
                 `td_look_bind($i.u.i, (TsData*) a_nat_ptr($d));`
             }
             `td_draw(tg_cam.translation);`

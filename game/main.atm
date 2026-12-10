@@ -11,15 +11,17 @@
 ;; With `TUX_TRACE=1`, it prints the trace of the player after each step,
 ;; as the official game does (tools/bench/README.md).
 
+import os
+
 val S = import "session.atm"
 val CONTROLS, status, Session = S.CONTROLS, S.status, S.Session
 val View = (import "view.atm").View
 
-;; The keys of the original (`KeyboardConfig`), by the name of the scancode.
+;; The keys of the original (`KeyboardConfig`), by the tag of the scancode.
 pin KEYS = [
     Left=CONTROLS.left, Right=CONTROLS.right, Up=CONTROLS.up,
     Down=CONTROLS.down, Space=CONTROLS.jump,
-    @("Left Ctrl")=CONTROLS.action, @("Left Shift")=CONTROLS.item,
+    @(:Ctrl.Left)=CONTROLS.action, @(:Shift.Left)=CONTROLS.item,
     Escape=CONTROLS.escape, P=CONTROLS.start,
 ]
 

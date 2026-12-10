@@ -6,6 +6,8 @@
 ;; Prints the position and the velocity per tick, as the lines `P` of the
 ;; trace of the official game (tools/bench/README.md).
 
+import to
+
 val data = (import "../game/data.atm").data
 
 ```:prelude.c
@@ -76,15 +78,15 @@ do {
 
 var sec
 loop _,s in lvl {
-    if (type(s) == :table) && (s.tag == :sector) && (s.name == "main") {
+    if (s ?? :table) && (tag(s) == :sector) && (s.name ?? ("main")) {
         set sec = s
     }
 }
 
 var x, y
 loop _,o in sec {
-    if type(o) == :table {
-        if (o.tag == :tilemap) && o.solid {
+    if o ?? :table {
+        if (tag(o) == :tilemap) && o.solid {
             val w, h, tiles = o.width, o.height, o.tiles
             ```
             TxMap* m = malloc(sizeof(TxMap));
@@ -92,7 +94,7 @@ loop _,o in sec {
             tx_sector_add_map(&tf_sec, m);
             ```
         }
-        if (o.tag == :spawnpoint) && (o.name == "main") {
+        if (tag(o) == :spawnpoint) && (o.name ?? ("main")) {
             set x, y = o.x, o.y
         }
     }
@@ -109,7 +111,7 @@ tf_sec.collision_solid = tf_solid;
 tx_sector_add(&tf_sec, &tf_obj);
 ```
 
-loop i in (1, tonumber(ticks)) {
+loop i in (1, to.number(ticks) + 1) {
     ```
     float dt = 1.0f / (1000.0f / 15.0f);
     tf_ground = 0;

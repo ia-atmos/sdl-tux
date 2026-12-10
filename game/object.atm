@@ -3,6 +3,8 @@
 ;; collisions and their looks, and the objects that both leave (coins
 ;; that rise or fall, particles).
 
+import math
+
 ```:prelude.h
 #include "game/tux.h"
 ```
@@ -34,7 +36,7 @@ func map_offset (sec, o) {
     var path = o.path
     if o.path_ref {
         loop _,p in sec {
-            if (type(p) == :table) && (p.tag == :path) && (p.name == o.path_ref) {
+            if (p ?? :table) && (tag(p) == :path) && (p.name ?? o.path_ref) {
                 set path = p.path
             }
         }
@@ -44,7 +46,7 @@ func map_offset (sec, o) {
     val start = o.starting_node || 0
     if path {
         loop _,n in path {
-            if (type(n) == :table) && (n.tag == :node) {
+            if (n ?? :table) && (tag(n) == :node) {
                 if (k <= start) || (node == nil) {
                     set node = n
                 }
@@ -81,7 +83,7 @@ pin status = [coins=100, state=[]]
 ;; The look of an object (game/tux.h): its sprite, at a position, in a
 ;; layer. Gives its index.
 func look_new (sprite, x, y, layer) {
-    `:number tg_look_new(A_STR_OF($sprite)->s, (float) a_dbl($x), (float) a_dbl($y), (int) $layer.u.i)`
+    `:number tg_look_new($sprite:text, (float) a_dbl($x), (float) a_dbl($y), (int) $layer.u.i)`
 }
 
 ;; The layers of the original (`LAYER_OBJECTS`).
@@ -167,7 +169,7 @@ task HeavyCoin (life, objs, x, y, vx) {
         }
     } with {
         ;; `Coin::collision`: collected by the player
-        await :hit until (it@0 == PLAYER) && `:boolean tg_touches_player($id.u.i, -0.1f)`
+        await :hit -> filter \{ (it@0 == PLAYER) && `:boolean tg_touches_player($id.u.i, -0.1f)` }
         set status.coins = math.min(status.coins + 1, 9999)
         val px, py = `:number tg_objs[$id.u.i-1]->bbox.x1`, `:number tg_objs[$id.u.i-1]->bbox.y1`
         spawn @objs BouncyCoin(px, py, false, sprite)
@@ -184,7 +186,7 @@ task SpriteParticle (sprite, action, x, y, vx, vy, ax, ay, layer) {
     var py = y - (box@1 + (((box@1 + box@3) - box@1) / 2))
     var vx_, vy_ = vx, vy
     val l = look_new(sprite, px, py, layer)
-    `tg_look_action_loops($l.u.i, A_STR_OF($action)->s, 1);`
+    `tg_look_action_loops($l.u.i, $action:text, 1);`
     defer {
         `tg_look_del($l.u.i);`
     }

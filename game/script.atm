@@ -31,6 +31,8 @@
 ;; as an error ends its thread in the original, and is reported on the
 ;; standard error.
 
+import string, to, vector
+
 ```:prelude.c
 static AVal tg_wakeup (double secs) {
     float t = tx_game_time + (float) secs;
@@ -43,97 +45,102 @@ static int tg_awake (double t) {
 
 pin script = []
 
+;; A name of a script as the key of a table of names (a tag).
+val func key (s) {
+    if s ?? :tag => s => to.tag(s, true)
+}
+
 func script.truthy (v) {
     (v != nil) && (v != false) && (v != 0)
 }
 
 ;; `state.treasure` -> the value at that path, or nil
 func script.lookup (env, path) {
-    val ks = string.split(path, ".")
-    var v = env.globals@(ks@0)
-    loop i in (1, #ks - 1) {
+    val ks = vector.slices(path, ".")
+    var v = env.globals@(key(ks@0))
+    loop i in (1, #ks) {
         until v == nil
-        set v = if type(v) == :table => v@(ks@i) => nil
+        set v = if v ?? :table => v@(key(ks@i)) => nil
     }
     v
 }
 
 func script.assign (env, path, v) {
-    val ks = string.split(path, ".")
+    val ks = vector.slices(path, ".")
     if #ks == 1 {
-        set env.globals@(ks@0) = v
+        set env.globals@(key(ks@0)) = v
     } else {
-        var t = env.globals@(ks@0)
-        loop i in (1, #ks - 2) {
-            set t = t@(ks@i)
+        var t = env.globals@(key(ks@0))
+        loop i in (1, #ks - 1) {
+            set t = t@(key(ks@i))
         }
-        if type(t) != :table {
+        if t !? :table {
             throw :tux.script, "cannot assign to " ++ path
         }
-        set t@(ks@(#ks-1)) = v
+        set t@(key(ks@(#ks-1))) = v
     }
 }
 
 ;; The object named in a call: "Tux", "sector.Camera", "sector.settings".
 func script.object (env, name) {
-    val n = if string.sub(name, 0, 6) == "sector." => string.sub(name, 7) => name
-    env.objects@n || throw :tux.script, "unknown object " ++ name
+    val n = if name@(0, 7) ?? ("sector.") => name@(7, #) => name
+    env.objects@(key(n)) || throw :tux.script, "unknown object " ++ name
 }
 
 func script.args (env, e, from) {
     val args = []
-    loop i in (from, #e - 1) {
+    loop i in (from, #e) {
         set args@+ = script.eval(env, e@i)
     }
     args
 }
 
 func script.eval (env, e) {
-    if type(e) != :table {
+    if e !? :table {
         return e
     }
     match e@0 {
-        "get"  => script.lookup(env, e@1)
-        "call" => {
+        :get     => script.lookup(env, e@1)
+        :call    => {
             val o = script.object(env, e@1)
-            val m = o@(e@2) || throw :tux.script, "unknown method " ++ e@1 ++ "." ++ e@2
+            val m = o@(key(e@2)) || throw :tux.script, "unknown method " ++ e@1 ++ "." ++ e@2
             m(script.args(env, e, 3))
         }
-        "do"   => {
-            val f = env.funcs@(e@1) || throw :tux.script, "unknown function " ++ e@1
+        :do      => {
+            val f = env.funcs@(key(e@1)) || throw :tux.script, "unknown function " ++ e@1
             f(script.args(env, e, 2))
         }
-        "cond" => if script.truthy(script.eval(env, e@1)) => script.eval(env, e@2) => script.eval(env, e@3)
-        "op"   => {
+        :cond    => if script.truthy(script.eval(env, e@1)) => script.eval(env, e@2) => script.eval(env, e@3)
+        :op      => {
             val op = e@1
             ifs {
-                op == "!"   => !script.truthy(script.eval(env, e@2))
-                op == "neg" => -script.eval(env, e@2)
-                op == "&&"  => script.truthy(script.eval(env, e@2)) && script.truthy(script.eval(env, e@3))
-                op == "||"  => script.truthy(script.eval(env, e@2)) || script.truthy(script.eval(env, e@3))
+                op ?? ("!")   => !script.truthy(script.eval(env, e@2))
+                op ?? ("neg") => -script.eval(env, e@2)
+                op ?? ("&&")  => script.truthy(script.eval(env, e@2)) && script.truthy(script.eval(env, e@3))
+                op ?? ("||")  => script.truthy(script.eval(env, e@2)) || script.truthy(script.eval(env, e@3))
                 else => {
                     val a = script.eval(env, e@2)
                     val b = script.eval(env, e@3)
                     match op {
-                        "==" => a == b
-                        "!=" => a != b
-                        "<"  => a <  b
-                        ">"  => a >  b
-                        "<=" => a <= b
-                        ">=" => a >= b
-                        "+"  => a + b
-                        "-"  => a - b
-                        "*"  => a * b
-                        "/"  => a / b
-                        "|"  => a | b
-                        "&"  => a & b
-                        "in" => (type(b) == :table) && (b@a != nil)
+                        ("==") => a ?? b
+                        ("!=") => a !? b
+                        ("<")  => a <  b
+                        (">")  => a >  b
+                        ("<=") => a <= b
+                        (">=") => a >= b
+                        ("+")  => a + b
+                        ("-")  => a - b
+                        ("*")  => a * b
+                        ("/")  => a / b
+                        ("|")  => a | b
+                        ("&")  => a & b
+                        ("in") => (b ?? :table) && (b@(if a ?? :bytes => key(a) => a) != nil)
                         else => throw :tux.script, "unknown operator " ++ op
                     }
                 }
             }
         }
-        else => throw :tux.script, "unknown expression " ++ tostring(e@0)
+        else => throw :tux.script, "unknown expression " ++ to.string(e@0)
     }
 }
 
@@ -141,19 +148,19 @@ func script.eval (env, e) {
 task script.Block (env, list) {
     loop _,s in list {
         match s@0 {
-            "wait" => {
+            :wait    => {
                 val secs = script.eval(env, s@1)
-                val t = `:value tg_wakeup(a_dbl($secs))`
-                await :scripts until `:boolean tg_awake(a_dbl($t))`
+                val t = `:atmos tg_wakeup(a_dbl($secs))`
+                await :scripts -> filter \{ `:boolean tg_awake(a_dbl($t))` }
             }
-            "if" => {
+            :if    => {
                 if script.truthy(script.eval(env, s@1)) {
                     await script.Block(env, s@2)
                 } else {
                     await script.Block(env, s@3)
                 }
             }
-            "set" => script.assign(env, s@1, script.eval(env, s@2))
+            :set    => script.assign(env, s@1, script.eval(env, s@2))
             else  => script.eval(env, s)
         }
     }
@@ -162,13 +169,13 @@ task script.Block (env, list) {
 ;; A script, as a thread of the original. One that was not translated
 ;; (`:squirrel ["..."]`) does nothing (see the TODO).
 task script.Script (env, prog, place) {
-    if (type(prog) == :table) && (prog.tag != :squirrel) {
+    if (prog ?? :table) && (tag(prog) != :squirrel) {
         val ok, _, msg = catch :tux.script {
             await script.Block(env, prog)
         }
         if !ok {
-            val m = "script error (" ++ place ++ "): " ++ tostring(msg)
-            `fprintf(stderr, "%s\n", A_STR_OF($m)->s);`
+            val m = "script error (" ++ place ++ "): " ++ to.string(msg)
+            `fprintf(stderr, "%s\n", $m:text);`
         }
     }
 }
