@@ -1,0 +1,155 @@
+;; `MrBomb`: a walking badguy that the player triggers from above; then it
+;; ticks, can be grabbed and thrown, and explodes when its time is up, or
+;; when it hits something as it moves.
+
+val B = import "../badguy.atm"
+val O = import "../object.atm"
+val SP = import "../sprites.atm"
+
+set B.BADGUYS.mrbomb = [tag=:Bad.Walking.Bomb, name="mrbomb",
+    sprite="images/creatures/mr_bomb/mr_bomb.sprite", walk_speed=80, max_drop=16, freezable=true]
+
+;; `:normal`, then `:ticking`
+var func B.init (b :Bad.Walking.Bomb) {
+    set b.bomb = :normal
+}
+
+;; `MrBomb::trigger`: it ticks
+func trigger (b) {
+    set b.bomb = :ticking
+    B.set_action(b, "ticking-" ++ B.face(b), 1)
+    B.set_vx(b, 0)
+    `tx_player_bounce(&tg_tux);`
+    val id = b.id
+    `tg_bg_portable[$id.u.i] = 1;`      ;; `is_portable`, while ticking
+}
+
+;; `MrBomb::kill_fall`: it explodes
+var func B.kill_fall (b :Bad.Walking.Bomb) {
+    if b.grabbed {
+        `tx_player_stop_grabbing(&tg_tux);`
+    }
+    if !b.removed {
+        set b.removed = true
+        val id, l, objs = b.id, b.l, b.objs
+        `tg_obj_del($id.u.i);`
+        `tg_look_del($l.u.i);`
+        val cx = `:number tx_rect_middle(&tg_objs[$id.u.i-1]->bbox).x`
+        val cy = `:number tx_rect_middle(&tg_objs[$id.u.i-1]->bbox).y`
+        spawn @objs B.Explosion(b.life, cx, cy, 1464.8 * 32.0 * 32.0)
+        B.run_dead_script(b)
+    }
+}
+
+;; `MrBomb::active_update`, and `update_ticking`
+var func B.active_update (b :Bad.Walking.Bomb) {
+    if b.bomb != :ticking {
+        super()
+        return nil
+    }
+    if b.on_ground {
+        B.set_vx(b, 0)
+    }
+    val id = b.id
+    ifs {
+        SP.anim_done(b.anim) => B.kill_fall(b)
+        !b.grabbed           => `tg_obj_physic_move($id.u.i);`
+    }
+}
+
+;; `MrBomb::collision_solid`, while it ticks
+var func B.collision_solid (b :Bad.Walking.Bomb, bits, nx, ny) {
+    if b.bomb != :ticking {
+        super()
+        return nil
+    }
+    if (bits & O.HIT.BOTTOM) != 0 {
+        B.set_vx(b, 0)
+        B.set_vy(b, 0)
+    } else {
+        B.kill_fall(b)
+    }
+    B.on_ground_hit(b, bits, nx, ny)
+}
+
+;; `MrBomb::collision`: while it ticks, a player or a badguy that it hits
+;; as it moves makes it explode; grabbed, it is the player's
+var func B.collision (b :Bad.Walking.Bomb, other, bits) {
+    if b.bomb == :ticking {
+        val t = b.life.byid@other
+        if (other == O.PLAYER) || (t && (t.pub.kind == :badguy)) {
+            if (B.vx(b) != 0) || (B.vy(b) != 0) {
+                B.kill_fall(b)
+            }
+            return O.HIT.ABORT
+        }
+    }
+    if b.grabbed => O.HIT.FORCE => super()
+}
+
+;; `MrBomb::collision_badguy`
+var func B.collision_badguy (b :Bad.Walking.Bomb, t, bits) {
+    if b.bomb != :normal => O.HIT.FORCE => super()
+}
+
+;; `MrBomb::collision_squished`
+var func B.collision_squished (b :Bad.Walking.Bomb) {
+    if `:boolean tx_player_is_invincible(&tg_tux)` {
+        `tx_player_bounce(&tg_tux);`
+        B.kill_fall(b)
+        return true
+    }
+    if b.bomb != :ticking {
+        trigger(b)
+    }
+    true
+}
+
+;; `MrBomb::grab`
+var func B.grab (b :Bad.Walking.Bomb, x, y, d) {
+    set b.grabbed = true
+    val id, l = b.id, b.l
+    `tg_bg_portable[$id.u.i] = 0;`
+    if b.bomb == :ticking {
+        ;; it faces the other way than Tux, its loops continued
+        val act = "ticking-" ++ B.face(b)
+        set b.anim.name = act
+        `tg_look_action_loops($l.u.i, $act:text, -100);`
+        B.colgroup(b, O.COL.DISABLED)
+    }
+    ```
+    {
+        TxObj* o = tg_objs[$id.u.i-1];
+        TxVec mv = tx_vec_sub(tx_vec((float) a_dbl($x), (float) a_dbl($y)), tx_obj_get_pos(o));
+        tx_obj_set_movement(o, mv);
+        const float LOGICAL_FPS = 1000.0f / 15.0f;
+        TG_PHYS($id.u.i).vx = mv.x * LOGICAL_FPS;
+        TG_PHYS($id.u.i).vy = mv.y * LOGICAL_FPS;
+    }
+    ```
+    B.set_dir(b, d)
+    B.colgroup(b, O.COL.DISABLED)
+}
+
+;; `MrBomb::ungrab`
+var func B.ungrab (b :Bad.Walking.Bomb, d) {
+    val id, up, down = b.id, d == :up, d == :down
+    ```
+    {
+        float pvx = tg_tux.physic.vx;
+        int pdir = tg_tux.dir;
+        TxPhysic* ph = &TG_PHYS($id.u.i);
+        if (fabsf(pvx) < 1.0f)
+            ph->vx = 0.f;
+        else if ((pdir == TX_DIR_LEFT && pvx <= -1.0f) || (pdir == TX_DIR_RIGHT && pvx >= 1.0f))
+            ph->vx = pvx + (pdir == TX_DIR_LEFT ? -10.f : 10.f);
+        else
+            ph->vx = pvx + (pdir == TX_DIR_LEFT ? -330.f : 330.f);
+        ph->vy = a_truthy($up) ? -500.f : a_truthy($down) ? 500.f :
+                 pvx != 0.f ? -200.f : 0.f;
+    }
+    ```
+    B.colgroup(b, O.COL.MOVING)
+    set b.grabbed = false
+    `tg_bg_portable[$id.u.i] = 1;`
+}

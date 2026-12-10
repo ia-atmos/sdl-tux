@@ -1,0 +1,100 @@
+;; `Stalactite`: it hangs, shakes when the player passes below, falls, and
+;; is squished on the ground; it kills the player and the badguys it falls
+;; on. Its state: `:hanging`, `:shaking`, `:falling`, `:squished`.
+
+val B = import "../badguy.atm"
+val O = import "../object.atm"
+val SP = import "../sprites.atm"
+
+;; MOVING from the start (`StickyBadguy`), TOUCHABLE when active, until it
+;; falls, and behind the tiles
+set B.BADGUYS.stalactite = [tag=:Bad.Stalactite, name="stalactite",
+    sprite="images/creatures/stalactite/stalactite_ice.sprite",
+    group=O.COL.MOVING, colgroup=O.COL.TOUCHABLE, layer=-1]
+
+var func B.init (b :Bad.Stalactite) {
+    set b.st, b.shake_timer = :hanging, SP.timer()
+}
+
+;; `Stalactite::active_update`
+var func B.active_update (b :Bad.Stalactite) {
+    val id, l = b.id, b.l
+    match b.st {
+        :hanging => {
+            if `:boolean tg_player_alive()` && `:boolean tg_stalactite_reach($id.u.i)` {
+                SP.timer_start(b.shake_timer, 0.8)
+                set b.st = :shaking
+            }
+        }
+        :shaking => {
+            val dx = `:number tr_rand(&tg_grand, -3, 3)`
+            `tg_looks[$l.u.i].dx = (float) a_dbl($dx);`
+            if SP.timer_check(b.shake_timer) {
+                set b.st = :falling
+                B.gravity(b, true)
+                B.colgroup(b, O.COL.MOVING)
+                `tg_looks[$l.u.i].dx = 0;`
+            }
+        }
+        :falling => `tg_obj_physic_move($id.u.i);`
+        else => nil
+    }
+}
+
+;; `Stalactite::squish`
+func squish (b) {
+    set b.st = :squished
+    B.gravity(b, true)
+    B.set_vx(b, 0)
+    B.set_vy(b, 0)
+    B.set_state(b, B.BG.SQUISHED)
+    B.set_action(b, "squished")
+    val l = b.l
+    `tg_looks[$l.u.i].layer = 50;`      ;; drawn in LAYER_OBJECTS
+    B.group(b, O.COL.MOVING_ONLY_STATIC)
+    B.run_dead_script(b)
+}
+
+;; `Stalactite::deactivate`: one that is not hanging is gone
+var func B.deactivate (b :Bad.Stalactite) {
+    if b.st != :hanging {
+        set b.removed = true
+    }
+}
+
+;; it does not fall as a badguy
+var func B.kill_fall (b :Bad.Stalactite) {
+    nil
+}
+
+;; `Stalactite::collision_solid`
+var func B.collision_solid (b :Bad.Stalactite, bits, nx, ny) {
+    if (b.st == :falling) && ((bits & O.HIT.BOTTOM) != 0) {
+        squish(b)
+    }
+}
+
+;; `Stalactite::collision_badguy`
+var func B.collision_badguy (b :Bad.Stalactite, t, bits) {
+    ifs {
+        b.st == :squished => O.HIT.ABORT
+        t.pub.cls ?? :Bad.Stalactite => O.HIT.FORCE
+        b.st != :falling => O.HIT.FORCE
+        else => {
+            if t.pub.freezable {
+                `fprintf(stderr, "stalactite: freeze not done\n");`
+            } else {
+                emit @t :kill_fall
+            }
+            O.HIT.FORCE
+        }
+    }
+}
+
+;; `Stalactite::collision_player`
+var func B.collision_player (b :Bad.Stalactite, bits) {
+    if b.st != :squished {
+        `tx_player_kill(&tg_tux, 0);`
+    }
+    O.HIT.FORCE
+}

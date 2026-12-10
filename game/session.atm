@@ -16,6 +16,15 @@ val script = (import "script.atm").script
 val SP = import "sprites.atm"
 val O = import "object.atm"
 val B = import "badguy.atm"
+;; the classes of the badguys: each one adds itself to B.BADGUYS
+import "bad/snowball.atm"
+import "bad/spiky.atm"
+import "bad/jumpy.atm"
+import "bad/bouncing.atm"
+import "bad/flying.atm"
+import "bad/iceblock.atm"
+import "bad/bomb.atm"
+import "bad/stalactite.atm"
 
 ;; The controls, in the order of the original (`Control`).
 pin CONTROLS = [left=0, right=1, up=2, down=3, jump=4, action=5, item=6,

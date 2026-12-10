@@ -1,0 +1,71 @@
+;; `FlyingSnowBall`: it flies up and down around where it starts, faces the
+;; player, puffs smoke, and the player squishes it.
+
+val B = import "../badguy.atm"
+val O = import "../object.atm"
+val SP = import "../sprites.atm"
+import math
+
+set B.BADGUYS.flyingsnowball = [tag=:Bad.Flying, name="flyingsnowball",
+    sprite="images/creatures/flying_snowball/flying_snowball.sprite"]
+
+;; `FlyingSnowBall::FlyingSnowBall`
+var func B.init (b :Bad.Flying) {
+    set b.elapsed, b.puff_timer = 0, SP.timer()
+    B.gravity(b, false)
+}
+
+;; `FlyingSnowBall::initialize`
+var func B.initialize (b :Bad.Flying) {
+    B.set_action(b, B.face(b))
+}
+
+;; `FlyingSnowBall::activate`
+var func B.activate (b :Bad.Flying) {
+    SP.timer_start(b.puff_timer, `:number tr_randf(&tg_rand, 4.0f, 8.0f)`)
+}
+
+;; `FlyingSnowBall::active_update`
+var func B.active_update (b :Bad.Flying) {
+    ;; the height it flies to: sin(x)^3 + sin(3(x - pi/3))/3, around the
+    ;; start, at 0.8 the speed; its velocity reaches it in one second
+    val mult = 0.8
+    set b.elapsed = (b.elapsed + O.step_dt()) % (6.28318530717958647692 / mult)
+    val delta = b.elapsed * mult
+    val height = math.pow(math.sin(delta), 3.0) +
+            (math.sin(3.0 * ((delta - 3.14159265358979323846) / 3.0)) / 3.0)
+    val target = (height * 100.0) + b.start_y
+    val id = b.id
+    B.set_vy(b, target - `:number tg_objs[$id.u.i-1]->bbox.y1`)
+    `tx_obj_set_movement(tg_objs[$id.u.i-1], tx_physic_get_movement(&TG_PHYS($id.u.i), tg_sec.gravity, 1.f));`
+    if `:boolean tg_player_alive()` {
+        B.set_dir(b, B.toward_player(b))
+        B.set_action(b, B.face(b))
+    }
+    ;; puffs of smoke
+    if SP.timer_check(b.puff_timer) {
+        val objs = b.objs
+        val px = `:number tx_rect_middle(&tg_objs[$id.u.i-1]->bbox).x`
+        val py = `:number tx_rect_middle(&tg_objs[$id.u.i-1]->bbox).y`
+        val sx = `:number tr_randf(&tg_grand, -10, 10)`
+        spawn @objs O.SpriteParticle("images/particles/smoke.sprite", "default", px, py, sx, 150, 0, 0, O.LAYER_OBJECTS - 1)
+        SP.timer_start(b.puff_timer, `:number tr_randf(&tg_rand, 4.0f, 8.0f)`)
+    }
+}
+
+;; `FlyingSnowBall::collision_solid`
+var func B.collision_solid (b :Bad.Flying, bits, nx, ny) {
+    if (bits & (O.HIT.TOP | O.HIT.BOTTOM)) != 0 {
+        B.set_vy(b, 0)
+    }
+}
+
+;; `FlyingSnowBall::collision_squished`: it falls, squished
+var func B.collision_squished (b :Bad.Flying) {
+    B.set_action(b, "squished-" ++ B.face(b))
+    B.gravity(b, true)
+    B.set_ay(b, 0)
+    B.set_vy(b, 0)
+    B.kill_squished(b)
+    true
+}

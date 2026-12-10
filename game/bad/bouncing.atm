@@ -1,0 +1,80 @@
+;; `BouncingSnowball`: it bounces as it goes, and the player squishes it.
+
+val B = import "../badguy.atm"
+val O = import "../object.atm"
+val SP = import "../sprites.atm"
+import math
+
+set B.BADGUYS.bouncingsnowball = [tag=:Bad.Bouncing, name="bouncingsnowball",
+    sprite="images/creatures/bouncing_snowball/bouncing_snowball.sprite"]
+
+;; `BouncingSnowball::initialize`
+var func B.initialize (b :Bad.Bouncing) {
+    B.set_vx(b, if b.dir == :left => -80 => 80)
+    B.set_action(b, B.face(b))
+}
+
+;; `BouncingSnowball::active_update`
+var func B.active_update (b :Bad.Bouncing) {
+    super()
+    val d = B.face(b)
+    val act = b.anim.name
+    if ((act ?? ("left-up")) || (act ?? ("right-up"))) && SP.anim_done(b.anim) {
+        B.set_action(b, d)
+    }
+    val id = b.id
+    val ground = `:boolean !tg_bsnow_free_below($id.u.i)`
+    if ground && (B.vy(b) >= 64.0) {
+        B.set_action(b, d ++ "-down")
+    }
+    if !ground && ((b.anim.name ?? ("left-down")) || (b.anim.name ?? ("right-down"))) {
+        B.set_action(b, d)
+    }
+    ;; left-right faux collision
+    val left = b.dir == :left
+    if !`:boolean tg_bsnow_free_side($id.u.i, a_truthy($left))` {
+        B.set_dir(b, B.back(b.dir))
+        B.set_action(b, B.face(b))
+        `TG_PHYS($id.u.i).vx = -TG_PHYS($id.u.i).vx;`
+    }
+}
+
+;; `BouncingSnowball::collision_solid`
+var func B.collision_solid (b :Bad.Bouncing, bits, nx, ny) {
+    if !b.pub.active {
+        B.set_vx(b, 0)
+        B.set_vy(b, 0)
+        B.on_ground_hit(b, bits, nx, ny)
+        return nil
+    }
+    ifs {
+        (bits & O.HIT.BOTTOM) != 0 => {
+            if b.state == B.BG.ACTIVE {
+                val bounce = -B.vy(b) * 0.8
+                B.set_vy(b, math.min(-450, bounce))
+                B.set_action(b, B.face(b) ++ "-up", 1)
+            } else {
+                B.set_vy(b, 0)
+            }
+        }
+        (bits & O.HIT.TOP) != 0 => B.set_vy(b, 0)
+        else => nil
+    }
+}
+
+;; `BouncingSnowball::collision_badguy`
+var func B.collision_badguy (b :Bad.Bouncing, t, bits) {
+    if B.hits_ahead(b, bits) {
+        B.turn_around(b, true)
+    } else {
+        B.collision_solid(b, bits, 0, 0)
+    }
+    O.HIT.CONTINUE
+}
+
+;; `BouncingSnowball::collision_squished`
+var func B.collision_squished (b :Bad.Bouncing) {
+    B.set_action(b, "squished-" ++ B.face(b))
+    B.kill_squished(b)
+    true
+}

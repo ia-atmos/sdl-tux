@@ -1,0 +1,16 @@
+;; `SnowBall` and `SmartBall`: walking badguys that the player squishes
+;; (the smart one does not fall from a ledge).
+
+val B = import "../badguy.atm"
+
+set B.BADGUYS.snowball = [tag=:Bad.Walking.Snowball, name="snowball",
+    sprite="images/creatures/snowball/snowball.sprite", walk_speed=80, max_drop=-1]
+set B.BADGUYS.smartball = [tag=:Bad.Walking.Snowball, name="smartball",
+    sprite="images/creatures/snowball/smart-snowball.sprite", walk_speed=80, max_drop=16]
+
+;; `SnowBall::collision_squished`
+var func B.collision_squished (b :Bad.Walking.Snowball) {
+    B.set_action(b, "squished-" ++ B.face(b))
+    B.kill_squished(b)
+    true
+}

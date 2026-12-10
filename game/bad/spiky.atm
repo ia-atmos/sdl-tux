@@ -1,0 +1,63 @@
+;; `Spiky` and `SSpiky`: walking badguys that the player cannot squish;
+;; the sleeping one waits until the player comes in reach.
+
+val B = import "../badguy.atm"
+val SP = import "../sprites.atm"
+val O = import "../object.atm"
+
+set B.BADGUYS.spiky = [tag=:Bad.Walking.Spiky, name="spiky",
+    sprite="images/creatures/spiky/spiky.sprite", walk_speed=80, max_drop=600, freezable=true]
+set B.BADGUYS.sspiky = [tag=:Bad.Walking.Spiky.Sleeping, name="sspiky",
+    sprite="images/creatures/spiky/sleepingspiky.sprite", walk_speed=80, max_drop=600, freezable=true]
+
+;; `SSpiky`: `:sleeping`, `:waking`, then `:walking`
+var func B.init (b :Bad.Walking.Spiky.Sleeping) {
+    set b.sleep = :sleeping
+}
+
+;; `SSpiky::initialize`
+var func B.initialize (b :Bad.Walking.Spiky.Sleeping) {
+    set b.sleep = :sleeping
+    B.set_vx(b, 0)
+    B.set_action(b, "sleeping-" ++ B.face(b))
+}
+
+;; `SSpiky::active_update`
+var func B.active_update (b :Bad.Walking.Spiky.Sleeping) {
+    if b.sleep == :walking {
+        super()
+        return nil
+    }
+    if b.sleep == :sleeping {
+        ;; wakes up when the player comes in reach
+        if `:boolean tg_player_alive()` {
+            val id, left = b.id, b.dir == :left
+            if `:boolean tg_sspiky_reach($id.u.i, a_truthy($left))` {
+                B.set_action(b, "waking-" ++ B.face(b), 1)
+                set b.sleep = :waking
+            }
+        }
+        B.bad_active_update(b)
+    }
+    if b.sleep == :waking {
+        if SP.anim_done(b.anim) {
+            set b.sleep = :walking
+            B.walk_initialize(b)
+        }
+        B.bad_active_update(b)
+    }
+}
+
+;; `SSpiky::collision_solid`: as a `BadGuy`, until it walks
+var func B.collision_solid (b :Bad.Walking.Spiky.Sleeping, bits, nx, ny) {
+    if b.sleep != :walking {
+        B.bad_collision_solid(b, bits, nx, ny)
+    } else {
+        super()
+    }
+}
+
+;; `SSpiky::collision_badguy`
+var func B.collision_badguy (b :Bad.Walking.Spiky.Sleeping, t, bits) {
+    if b.sleep != :walking => O.HIT.FORCE => super()
+}

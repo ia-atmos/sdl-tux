@@ -1,0 +1,59 @@
+;; `Jumpy`: it jumps on the spot, and faces the player.
+
+val B = import "../badguy.atm"
+val O = import "../object.atm"
+
+set B.BADGUYS.jumpy = [tag=:Bad.Jumpy, name="jumpy",
+    sprite="images/creatures/jumpy/snowjumpy.sprite", freezable=true]
+
+;; `Jumpy::Jumpy`
+var func B.init (b :Bad.Jumpy) {
+    set b.ground_y, b.ground_set = 0, false
+    B.set_action(b, B.face(b) ++ "-middle")
+}
+
+;; `Jumpy::hit`
+func hit (b, bits, nx, ny) {
+    ifs {
+        (bits & O.HIT.BOTTOM) != 0 => {
+            val id = b.id
+            set b.ground_y = `:number tg_objs[$id.u.i-1]->bbox.y1`
+            set b.ground_set = true
+            B.set_vy(b, if b.state != B.BG.ACTIVE => 0 => -600)
+            B.on_ground_hit(b, bits, nx, ny)
+        }
+        (bits & O.HIT.TOP) != 0 => B.set_vy(b, 0)
+    }
+    O.HIT.CONTINUE
+}
+
+;; `Jumpy::active_update`
+var func B.active_update (b :Bad.Jumpy) {
+    super()
+    if `:boolean tg_player_alive()` {
+        B.set_dir(b, B.toward_player(b))
+    }
+    val d = B.face(b)
+    if !b.ground_set {
+        B.set_action(b, "editor-" ++ d)
+        return nil
+    }
+    val id = b.id
+    val y = `:number tg_objs[$id.u.i-1]->bbox.y1`
+    ifs {
+        y > b.ground_y => B.set_action(b, d ++ "-down")
+        y < (b.ground_y - 4) => B.set_action(b, d ++ "-up")
+        (y >= (b.ground_y - 4)) && (y < (b.ground_y - 2)) => B.set_action(b, d ++ "-middle")
+        else => B.set_action(b, d ++ "-down")
+    }
+}
+
+;; `Jumpy::collision_solid`
+var func B.collision_solid (b :Bad.Jumpy, bits, nx, ny) {
+    hit(b, bits, nx, ny)
+}
+
+;; `Jumpy::collision_badguy`
+var func B.collision_badguy (b :Bad.Jumpy, t, bits) {
+    hit(b, bits, 0, 0)
+}
