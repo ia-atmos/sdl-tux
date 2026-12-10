@@ -59,7 +59,7 @@ extern int*    tg_kinds;
 extern uint32_t* tg_bg_uid;
 extern char    (*tg_bg_cls)[24];
 extern int*      tg_bg_state;
-extern int*      tg_bg_dir;  /* TX_DIR_* */
+extern uint8_t*  tg_bg_left;  /* faces left: for the trace only (`d=` of the lines `B`) */
 extern int*      tg_bg_slope;  /* m_detected_slope of might_fall */
 extern uint8_t*  tg_bg_portable;  /* the player can grab it now */
 extern int       tg_bg_cap;
@@ -455,14 +455,14 @@ extern FILE*     tg_trace_out;  /* the trace, if any */
 extern int       tg_trace_objs;  /* TUX_TRACE_OBJS: the lines `B` */
 extern int       tg_foremost;  /* Sector::get_foremost_opaque_layer, from the view */
 
-static void tg_bg_new (int id, uint32_t uid, const char* cls, int dir) {
+static void tg_bg_new (int id, uint32_t uid, const char* cls, int left) {
     if (id >= tg_bg_cap) {
         int n = tg_bg_cap ? tg_bg_cap : 256;
         while (n <= id) n *= 2;
         tg_bg_uid   = realloc(tg_bg_uid, n * sizeof(uint32_t));
         tg_bg_cls   = realloc(tg_bg_cls, n * sizeof(*tg_bg_cls));
         tg_bg_state = realloc(tg_bg_state, n * sizeof(int));
-        tg_bg_dir   = realloc(tg_bg_dir, n * sizeof(int));
+        tg_bg_left  = realloc(tg_bg_left, n);
         tg_bg_slope = realloc(tg_bg_slope, n * sizeof(int));
         tg_bg_portable = realloc(tg_bg_portable, n);
         for (int i=tg_bg_cap; i<n; i++) tg_bg_uid[i] = 0;
@@ -471,7 +471,7 @@ static void tg_bg_new (int id, uint32_t uid, const char* cls, int dir) {
     tg_bg_uid[id] = uid;
     snprintf(tg_bg_cls[id], 24, "%s", cls);
     tg_bg_state[id] = 0;
-    tg_bg_dir[id] = dir;
+    tg_bg_left[id] = left;
     tg_bg_slope[id] = 0;
     tg_bg_portable[id] = 0;
 }
@@ -497,8 +497,7 @@ static void tg_bg_trace (FILE* f) {
         int id = i + 1;
         if (o == NULL || o->user == NULL || !tg_is_bg(id)) continue;
         TxVec pos = tx_obj_get_pos(o);
-        const char* d = (tg_bg_dir[id] == TX_DIR_LEFT) ? "L" : (tg_bg_dir[id] == TX_DIR_RIGHT) ? "R" :
-                        (tg_bg_dir[id] == TX_DIR_UP)   ? "U" : (tg_bg_dir[id] == TX_DIR_DOWN)  ? "D" : "-";
+        const char* d = tg_bg_left[id] ? "L" : "R";
         fprintf(f, "%ld B %u %s %.9g %.9g %.9g %.9g s=%d d=%s\n",
             tg_tick, tg_bg_uid[id], tg_bg_cls[id], pos.x, pos.y,
             tg_physs[i].vx, tg_physs[i].vy, tg_bg_state[id], d);
@@ -533,11 +532,11 @@ static int tg_bg_offscreen (int id) {
 }
 
 /* SSpiky::active_update: the player in reach of a sleeping spiky */
-static int tg_sspiky_reach (int id, int dir) {
+static int tg_sspiky_reach (int id, int left) {
     const TxRect* pb = &tg_tux.col.bbox;
     const TxRect* bb = &tg_objs[id-1]->bbox;
-    int inReach_left = (tx_rect_right(pb) >= tx_rect_right(bb)-((dir == TX_DIR_LEFT) ? 256 : 0));
-    int inReach_right = (tx_rect_left(pb) <= tx_rect_left(bb)+((dir == TX_DIR_RIGHT) ? 256 : 0));
+    int inReach_left = (tx_rect_right(pb) >= tx_rect_right(bb)-(left ? 256 : 0));
+    int inReach_right = (tx_rect_left(pb) <= tx_rect_left(bb)+(!left ? 256 : 0));
     int inReach_top = (tx_rect_bottom(pb) >= tx_rect_top(bb));
     int inReach_bottom = (tx_rect_top(pb) <= tx_rect_bottom(bb));
     return inReach_left && inReach_right && inReach_top && inReach_bottom;
@@ -633,11 +632,11 @@ static int tg_bsnow_free_below (int id) {
     tx_rect_set_top(&lookbelow, tx_rect_top(bb) + 31);
     return tx_is_free_of_statics(&tg_sec, &lookbelow, NULL, false, TX_TILE_SOLID);
 }
-static int tg_bsnow_free_side (int id, int dir) {
+static int tg_bsnow_free_side (int id, int left) {
     const TxRect* bb = &tg_objs[id-1]->bbox;
     TxRect side = tx_rect_grown(bb, -1.f);
-    tx_rect_set_left(&side, tx_rect_left(bb) + (dir == TX_DIR_LEFT ? -1.f : 1.f));
-    tx_rect_set_right(&side, tx_rect_right(bb) + (dir == TX_DIR_LEFT ? -1.f : 1.f));
+    tx_rect_set_left(&side, tx_rect_left(bb) + (left ? -1.f : 1.f));
+    tx_rect_set_right(&side, tx_rect_right(bb) + (left ? -1.f : 1.f));
     return tx_is_free_of_statics(&tg_sec, &side, NULL, true, TX_TILE_SOLID);
 }
 
@@ -738,10 +737,9 @@ static void tg_bg_move (int id, int water) {
 }
 
 /* BadGuy::might_fall(height), with m_detected_slope kept by id */
-static int tg_bg_might_fall (int id, int height) {
+static int tg_bg_might_fall (int id, int height, int left) {
     TxObj* o = tg_objs[id-1];
     const TxRect* bb = &o->bbox;
-    int left = (tg_bg_dir[id] == TX_DIR_LEFT);
     float oy = tx_rect_bottom(bb) + 1.f;
     float fh = (float) height;
 

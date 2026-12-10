@@ -32,7 +32,7 @@ int*    tg_kinds;
 uint32_t* tg_bg_uid;
 char    (*tg_bg_cls)[24];
 int*      tg_bg_state;
-int*      tg_bg_dir;
+uint8_t*  tg_bg_left;
 int*      tg_bg_slope;
 uint8_t*  tg_bg_portable;
 int       tg_bg_cap;

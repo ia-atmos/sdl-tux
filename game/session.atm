@@ -723,7 +723,15 @@ task Life (lvl, ts, cont, n) {
         }
     }
     `tg_tile = $tile;`
-    val func portable (op, self, px, py, d) {
+    ;; the direction of the player, a number of C, as a tag
+    val func portable (op, self, px, py, pdir) {
+        val d = ifs {
+            pdir == `:number TX_DIR_LEFT`  => :left
+            pdir == `:number TX_DIR_RIGHT` => :right
+            pdir == `:number TX_DIR_UP`    => :up
+            pdir == `:number TX_DIR_DOWN`  => :down
+            else => nil
+        }
         val t = life.byid@self
         if t {
             if op == 1 {

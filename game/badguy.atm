@@ -17,7 +17,7 @@
 ;; glinting badguys, grabbed ones, wind, ice physics on ice tiles, and the
 ;; dead script.
 
-import math
+import math, to
 
 val D = import "data.atm"
 val data, TILE = D.data, D.TILE
@@ -28,11 +28,8 @@ val O = import "object.atm"
 ;; `BadGuy::State`
 pin BG = [INIT=0, INACTIVE=1, ACTIVE=2, SQUISHED=3, FADING=4, FALLING=5]
 
-;; The directions of the original (`Direction`).
-pin DIR = [AUTO=`:number TX_DIR_AUTO`, LEFT=`:number TX_DIR_LEFT`, RIGHT=`:number TX_DIR_RIGHT`,
-           UP=`:number TX_DIR_UP`, DOWN=`:number TX_DIR_DOWN`]
-pin DIRS = [auto=DIR.AUTO, left=DIR.LEFT, right=DIR.RIGHT]
-pin DIR_NAME = [@(DIR.LEFT)="left", @(DIR.RIGHT)="right"]
+;; A direction is a tag, `:left` or `:right`, as in the data of the
+;; levels (`direction = "left"`), or `:auto` at the start.
 
 ;; The badguys, by the name of their class: their kind (a walking badguy,
 ;; a jumpy, a bouncing or a flying snowball, an ice block, a bomb, or a
@@ -203,9 +200,13 @@ task BadGuy (life, objs, o, cls, uid) {
         `tg_look_del($l.u.i);`
     }
 
-    val start_dir = DIRS@(data.key(o.direction)) || DIR.AUTO
+    val start_dir = match data.key(o.direction) {
+        :left  => :left
+        :right => :right
+        else   => :auto
+    }
     pin b = [
-        state = BG.INIT, dir = if start_dir == DIR.AUTO => DIR.LEFT => start_dir,
+        state = BG.INIT, dir = if start_dir == :auto => :left => start_dir,
         initialized = false, on_ground = false, nx = 0, ny = 0,
         colgroup_active = if cls.kind == :stalactite => O.COL.TOUCHABLE => O.COL.MOVING,
         st = :hanging, shake_timer = SP.timer(),               ;; Stalactite
@@ -226,8 +227,8 @@ task BadGuy (life, objs, o, cls, uid) {
     if cls.kind == :flying {
         `TG_PHYS($id.u.i).gravity_enabled_flag = 0;`
     }
-    val bdir = b.dir
-    `tg_bg_new($id.u.i, (uint32_t) $uid.u.i, $name:text, (int) $bdir.u.i);`
+    val starts_left = b.dir == :left
+    `tg_bg_new($id.u.i, (uint32_t) $uid.u.i, $name:text, a_truthy($starts_left));`
 
     ;; the physic, in C
     val func vx ()  { `:number TG_PHYS($id.u.i).vx` }
@@ -255,11 +256,12 @@ task BadGuy (life, objs, o, cls, uid) {
     }
     val func set_dir (d) {
         set b.dir = d
-        `tg_bg_dir[$id.u.i] = (int) $d.u.i;`
+        val left = d == :left
+        `tg_bg_left[$id.u.i] = a_truthy($left);`
     }
 
     if cls.kind == :jumpy {
-        set_action(DIR_NAME@(b.dir) ++ "-middle")     ;; `Jumpy::Jumpy`
+        set_action(to.string(b.dir, true) ++ "-middle")     ;; `Jumpy::Jumpy`
     }
 
     ;; `BadGuy::set_state`
@@ -349,9 +351,9 @@ task BadGuy (life, objs, o, cls, uid) {
 
     ;; `WalkingBadguy::turn_around`
     val func turn_around () {
-        set_dir(if b.dir == DIR.LEFT => DIR.RIGHT => DIR.LEFT)
+        set_dir(if b.dir == :left => :right => :left)
         if (cls.kind == :bouncing) || (b.state == BG.INIT) || (b.state == BG.INACTIVE) || (b.state == BG.ACTIVE) {
-            set_action(DIR_NAME@(b.dir))
+            set_action(to.string(b.dir, true))
         }
         `TG_PHYS($id.u.i).vx = -TG_PHYS($id.u.i).vx;`
         `TG_PHYS($id.u.i).ax = -TG_PHYS($id.u.i).ax;`
@@ -370,20 +372,20 @@ task BadGuy (life, objs, o, cls, uid) {
 
     ;; `WalkingBadguy::initialize`
     val func walk_initialize () {
-        set_action(DIR_NAME@(b.dir))
-        set_vx(if b.dir == DIR.LEFT => -b.walk_speed => b.walk_speed)
+        set_action(to.string(b.dir, true))
+        set_vx(if b.dir == :left => -b.walk_speed => b.walk_speed)
         set_ax(0)
     }
 
     ;; `initialize`: `SSpiky::initialize`, for one that sleeps
     val func initialize () {
         if cls.kind == :bouncing {
-            set_vx(if b.dir == DIR.LEFT => -80 => 80)
-            set_action(DIR_NAME@(b.dir))
+            set_vx(if b.dir == :left => -80 => 80)
+            set_action(to.string(b.dir, true))
             return nil
         }
         if cls.kind == :flying {
-            set_action(DIR_NAME@(b.dir))
+            set_action(to.string(b.dir, true))
             return nil
         }
         if (cls.kind != :walker) && (cls.kind != :iceblock) && (cls.kind != :bomb) {
@@ -392,7 +394,7 @@ task BadGuy (life, objs, o, cls, uid) {
         if cls.sleeps {
             set b.sleep = :sleeping
             set_vx(0)
-            set_action("sleeping-" ++ DIR_NAME@(b.dir))
+            set_action("sleeping-" ++ to.string(b.dir, true))
         } else {
             walk_initialize()
         }
@@ -403,8 +405,8 @@ task BadGuy (life, objs, o, cls, uid) {
         if `:boolean tg_player_alive()` && !`:boolean tg_bg_offscreen($id.u.i)` {
             set_state(BG.ACTIVE)
             if !b.initialized {
-                if start_dir == DIR.AUTO {
-                    set_dir(if `:boolean tx_rect_left(&tg_tux.col.bbox) > tx_rect_right(&tg_objs[$id.u.i-1]->bbox)` => DIR.RIGHT => DIR.LEFT)
+                if start_dir == :auto {
+                    set_dir(if `:boolean tx_rect_left(&tg_tux.col.bbox) > tx_rect_right(&tg_objs[$id.u.i-1]->bbox)` => :right => :left)
                 }
                 initialize()
                 set b.initialized = true
@@ -430,7 +432,7 @@ task BadGuy (life, objs, o, cls, uid) {
             set_vy((math.abs(vx()) * math.abs(b.nx)) + 100)
         }
         val cur = vx()
-        val dest = if b.dir == DIR.LEFT => -b.walk_speed => b.walk_speed
+        val dest = if b.dir == :left => -b.walk_speed => b.walk_speed
         ifs {
             (cur > (dest - 5.0)) && (cur < (dest + 5.0)) => {
                 set_vx(dest)
@@ -443,17 +445,17 @@ task BadGuy (life, objs, o, cls, uid) {
                 set_ax(-1.0 * dest)
             }
         }
-        val drop = b.max_drop
-        if (drop > -1) && b.on_ground && `:boolean tg_bg_might_fall($id.u.i, (int) a_dbl($drop) + 1)` {
+        val drop, left = b.max_drop, b.dir == :left
+        if (drop > -1) && b.on_ground && `:boolean tg_bg_might_fall($id.u.i, (int) a_dbl($drop) + 1, a_truthy($left))` {
             turn_around()
         }
         ifs {
-            (b.dir == DIR.LEFT) && (vx() > 0) => {
-                set_dir(DIR.RIGHT)
+            (b.dir == :left) && (vx() > 0) => {
+                set_dir(:right)
                 set_action("right")
             }
-            (b.dir == DIR.RIGHT) && (vx() < 0) => {
-                set_dir(DIR.LEFT)
+            (b.dir == :right) && (vx() < 0) => {
+                set_dir(:left)
                 set_action("left")
             }
             else => nil
@@ -526,9 +528,9 @@ task BadGuy (life, objs, o, cls, uid) {
     val func jumpy_active_update () {
         base_active_update()
         if `:boolean tg_player_alive()` {
-            set_dir(if `:boolean tg_tux.col.bbox.x1 > tg_objs[$id.u.i-1]->bbox.x1` => DIR.RIGHT => DIR.LEFT)
+            set_dir(if `:boolean tg_tux.col.bbox.x1 > tg_objs[$id.u.i-1]->bbox.x1` => :right => :left)
         }
-        val d = DIR_NAME@(b.dir)
+        val d = to.string(b.dir, true)
         if !b.ground_set {
             set_action("editor-" ++ d)
             return nil
@@ -545,7 +547,7 @@ task BadGuy (life, objs, o, cls, uid) {
     ;; `BouncingSnowball::active_update`
     val func bouncing_active_update () {
         base_active_update()
-        val d = DIR_NAME@(b.dir)
+        val d = to.string(b.dir, true)
         val act = b.anim.name
         if ((act ?? ("left-up")) || (act ?? ("right-up"))) && SP.anim_done(b.anim) {
             set_action(d)
@@ -558,10 +560,10 @@ task BadGuy (life, objs, o, cls, uid) {
             set_action(d)
         }
         ;; left-right faux collision
-        val bd = b.dir
-        if !`:boolean tg_bsnow_free_side($id.u.i, (int) $bd.u.i)` {
-            set_dir(if b.dir == DIR.LEFT => DIR.RIGHT => DIR.LEFT)
-            set_action(DIR_NAME@(b.dir))
+        val left = b.dir == :left
+        if !`:boolean tg_bsnow_free_side($id.u.i, a_truthy($left))` {
+            set_dir(if b.dir == :left => :right => :left)
+            set_action(to.string(b.dir, true))
             `TG_PHYS($id.u.i).vx = -TG_PHYS($id.u.i).vx;`
         }
     }
@@ -579,8 +581,8 @@ task BadGuy (life, objs, o, cls, uid) {
         set_vy(target - `:number tg_objs[$id.u.i-1]->bbox.y1`)
         `tx_obj_set_movement(tg_objs[$id.u.i-1], tx_physic_get_movement(&TG_PHYS($id.u.i), tg_sec.gravity, 1.f));`
         if `:boolean tg_player_alive()` {
-            set_dir(if `:boolean tg_tux.col.bbox.x1 > tg_objs[$id.u.i-1]->bbox.x1` => DIR.RIGHT => DIR.LEFT)
-            set_action(DIR_NAME@(b.dir))
+            set_dir(if `:boolean tg_tux.col.bbox.x1 > tg_objs[$id.u.i-1]->bbox.x1` => :right => :left)
+            set_action(to.string(b.dir, true))
         }
         ;; puffs of smoke
         if SP.timer_check(b.puff_timer) {
@@ -602,7 +604,7 @@ task BadGuy (life, objs, o, cls, uid) {
     ;; `MrIceBlock::set_state`
     val func ice_state (st) {
         if b.ice != st {
-            val d = DIR_NAME@(b.dir)
+            val d = to.string(b.dir, true)
             match st {
                 :normal => {
                     set_action(d, -1)
@@ -613,7 +615,7 @@ task BadGuy (life, objs, o, cls, uid) {
                     SP.timer_start(b.flat_timer, 4)
                 }
                 :kicked => {
-                    set_vx(if b.dir == DIR.LEFT => -500 => 500)
+                    set_vx(if b.dir == :left => -500 => 500)
                     set_action("flat-" ++ d, -1)
                     ;; we should slide above 1 block holes now: the size of
                     ;; the box only (`m_bbox.set_size`), not of its
@@ -669,7 +671,7 @@ task BadGuy (life, objs, o, cls, uid) {
                 SP.timer_start(b.nokick_timer, 0.1)
             }
             (b.ice == :flat) || (b.ice == :waking) => {
-                set_dir(if `:boolean tg_tux.col.bbox.x1 < tg_objs[$id.u.i-1]->bbox.x1` => DIR.RIGHT => DIR.LEFT)
+                set_dir(if `:boolean tg_tux.col.bbox.x1 < tg_objs[$id.u.i-1]->bbox.x1` => :right => :left)
                 if SP.timer_check(b.nokick_timer) {
                     ice_state(:kicked)
                 }
@@ -694,7 +696,7 @@ task BadGuy (life, objs, o, cls, uid) {
         }
         ```
         set_dir(d)
-        set_action("flat-" ++ DIR_NAME@(b.dir), -1)
+        set_action("flat-" ++ to.string(b.dir, true), -1)
         ice_state(:grabbed)
         set b.colgroup_active = O.COL.DISABLED
         if b.state == BG.ACTIVE {
@@ -706,16 +708,16 @@ task BadGuy (life, objs, o, cls, uid) {
     ;; `MrIceBlock::ungrab`: thrown, put down, or kicked
     val func ice_ungrab (d) {
         ifs {
-            d == DIR.UP => {
+            d == :up => {
                 set_vy(-500)
                 if `:boolean fabsf(tg_tux.physic.vx) < 1.0f` {
                     ice_state(:flat)
                 } else {
-                    set_dir(if vx() > 0 => DIR.RIGHT => DIR.LEFT)
+                    set_dir(if vx() > 0 => :right => :left)
                     ice_state(:kicked)
                 }
             }
-            d == DIR.DOWN => {
+            d == :down => {
                 if `:boolean tg_ice_free_below($id.u.i)` {
                     set_vy(500)
                 }
@@ -737,7 +739,7 @@ task BadGuy (life, objs, o, cls, uid) {
     ;; `MrBomb::trigger`: it ticks
     val func bomb_trigger () {
         set b.bomb = :ticking
-        set_action("ticking-" ++ DIR_NAME@(b.dir), 1)
+        set_action("ticking-" ++ to.string(b.dir, true), 1)
         set_vx(0)
         `tx_player_bounce(&tg_tux);`
         `tg_bg_portable[$id.u.i] = 1;`      ;; `is_portable`, while ticking
@@ -760,7 +762,7 @@ task BadGuy (life, objs, o, cls, uid) {
         `tg_bg_portable[$id.u.i] = 0;`
         if b.bomb == :ticking {
             ;; it faces the other way than Tux, its loops continued
-            val act = "ticking-" ++ DIR_NAME@(b.dir)
+            val act = "ticking-" ++ to.string(b.dir, true)
             set b.anim.name = act
             `tg_look_action_loops($l.u.i, $act:text, -100);`
             set b.colgroup_active = O.COL.DISABLED
@@ -787,7 +789,7 @@ task BadGuy (life, objs, o, cls, uid) {
 
     ;; `MrBomb::ungrab`
     val func bomb_ungrab (d) {
-        val du, dd = DIR.UP, DIR.DOWN
+        val up, down = d == :up, d == :down
         ```
         {
             float pvx = tg_tux.physic.vx;
@@ -799,8 +801,7 @@ task BadGuy (life, objs, o, cls, uid) {
                 ph->vx = pvx + (pdir == TX_DIR_LEFT ? -10.f : 10.f);
             else
                 ph->vx = pvx + (pdir == TX_DIR_LEFT ? -330.f : 330.f);
-            int dir_ = (int) $d.u.i;
-            ph->vy = dir_ == (int) $du.u.i ? -500.f : dir_ == (int) $dd.u.i ? 500.f :
+            ph->vy = a_truthy($up) ? -500.f : a_truthy($down) ? 500.f :
                      pvx != 0.f ? -200.f : 0.f;
         }
         ```
@@ -849,9 +850,9 @@ task BadGuy (life, objs, o, cls, uid) {
         if b.sleep == :sleeping {
             ;; wakes up when the player comes in reach
             if `:boolean tg_player_alive()` {
-                val d = b.dir
-                if `:boolean tg_sspiky_reach($id.u.i, (int) $d.u.i)` {
-                    set_action("waking-" ++ DIR_NAME@(b.dir), 1)
+                val left = b.dir == :left
+                if `:boolean tg_sspiky_reach($id.u.i, a_truthy($left))` {
+                    set_action("waking-" ++ to.string(b.dir, true), 1)
                     set b.sleep = :waking
                 }
             }
@@ -958,14 +959,14 @@ task BadGuy (life, objs, o, cls, uid) {
                 :normal => nil      ;; as a walking badguy, below
                 :kicked => {
                     if (bits & (O.HIT.LEFT | O.HIT.RIGHT)) != 0 {
-                        if (((bits & O.HIT.RIGHT) != 0) && (b.dir == DIR.RIGHT)) ||
-                           (((bits & O.HIT.LEFT) != 0) && (b.dir == DIR.LEFT))
+                        if (((bits & O.HIT.RIGHT) != 0) && (b.dir == :right)) ||
+                           (((bits & O.HIT.LEFT) != 0) && (b.dir == :left))
                         {
-                            set_dir(if b.dir == DIR.LEFT => DIR.RIGHT => DIR.LEFT)
+                            set_dir(if b.dir == :left => :right => :left)
                         }
                         set_vx(-vx() * 0.975)
                     }
-                    set_action("flat-" ++ DIR_NAME@(b.dir), -1)
+                    set_action("flat-" ++ to.string(b.dir, true), -1)
                     if math.abs(vx()) < (b.walk_speed * 1.5) {
                         ice_state(:normal)
                     }
@@ -997,7 +998,7 @@ task BadGuy (life, objs, o, cls, uid) {
                     if b.state == BG.ACTIVE {
                         val bounce = -vy() * 0.8
                         set_vy(math.min(-450, bounce))
-                        set_action(DIR_NAME@(b.dir) ++ "-up", 1)
+                        set_action(to.string(b.dir, true) ++ "-up", 1)
                     } else {
                         set_vy(0)
                     }
@@ -1037,8 +1038,8 @@ task BadGuy (life, objs, o, cls, uid) {
                 set_vy(0)
             }
             if ((bits & O.HIT.FLAT) != 0) &&
-               ((((bits & O.HIT.LEFT) != 0) && (b.dir == DIR.LEFT)) ||
-                (((bits & O.HIT.RIGHT) != 0) && (b.dir == DIR.RIGHT)))
+               ((((bits & O.HIT.LEFT) != 0) && (b.dir == :left)) ||
+                (((bits & O.HIT.RIGHT) != 0) && (b.dir == :right)))
             {
                 turn_around()
             }
@@ -1128,8 +1129,8 @@ task BadGuy (life, objs, o, cls, uid) {
                 }
                 if cls.kind == :bouncing {
                     ;; `BouncingSnowball::collision_badguy`
-                    if (((bits & O.HIT.LEFT) != 0) && (b.dir == DIR.LEFT)) ||
-                       (((bits & O.HIT.RIGHT) != 0) && (b.dir == DIR.RIGHT))
+                    if (((bits & O.HIT.LEFT) != 0) && (b.dir == :left)) ||
+                       (((bits & O.HIT.RIGHT) != 0) && (b.dir == :right))
                     {
                         turn_around()
                     } else {
@@ -1143,8 +1144,8 @@ task BadGuy (life, objs, o, cls, uid) {
                 if (bits & O.HIT.TOP) != 0 {
                     return O.HIT.FORCE
                 }
-                if (((bits & O.HIT.LEFT) != 0) && (b.dir == DIR.LEFT)) ||
-                   (((bits & O.HIT.RIGHT) != 0) && (b.dir == DIR.RIGHT))
+                if (((bits & O.HIT.LEFT) != 0) && (b.dir == :left)) ||
+                   (((bits & O.HIT.RIGHT) != 0) && (b.dir == :right))
                 {
                     turn_around()
                 }
@@ -1175,7 +1176,7 @@ task BadGuy (life, objs, o, cls, uid) {
                     return O.HIT.FORCE
                 }
                 if cls.squish {
-                    set_action("squished-" ++ DIR_NAME@(b.dir))
+                    set_action("squished-" ++ to.string(b.dir, true))
                     if cls.kind == :flying {
                         `TG_PHYS($id.u.i).gravity_enabled_flag = 1;`
                         set_ay(0)
@@ -1188,13 +1189,13 @@ task BadGuy (life, objs, o, cls, uid) {
             if (cls.kind == :iceblock) && ((b.ice == :waking) || (b.ice == :flat)) && (b.state == BG.ACTIVE) {
                 ;; `MrIceBlock::collision_player`: kicked from a side
                 if (bits & O.HIT.LEFT) != 0 {
-                    set_dir(DIR.RIGHT)
+                    set_dir(:right)
                     `tx_player_kick(&tg_tux);`
                     ice_state(:kicked)
                     return O.HIT.FORCE
                 }
                 if (bits & O.HIT.RIGHT) != 0 {
-                    set_dir(DIR.LEFT)
+                    set_dir(:left)
                     `tx_player_kick(&tg_tux);`
                     ice_state(:kicked)
                     return O.HIT.FORCE
@@ -1277,4 +1278,4 @@ task BadGuy (life, objs, o, cls, uid) {
     }
 }
 
-[BG=BG, DIR=DIR, BADGUYS=BADGUYS, uid_of=uid_of, Explosion=Explosion, BadGuy=BadGuy]
+[BG=BG, BADGUYS=BADGUYS, uid_of=uid_of, Explosion=Explosion, BadGuy=BadGuy]
