@@ -215,9 +215,25 @@ static void tg_on_particles (void* user, TxVec epicenter, int min_angle, int max
     }
 }
 
+/* The shake of the camera (game/camera.atm), through the game:
+ * f(duration, x, y). */
+extern AVal tg_shake_cb;
+
 static void tg_on_shake (void* user, float duration, float x, float y) {
     (void) user;
-    tc_shake(&tg_cam, duration, x, y);
+    if (tg_cb_st != A_OK || tg_shake_cb.type == A_NIL) {
+        return;
+    }
+    int base = a_top;
+    a_push(a_num(duration));
+    a_push(a_num(x));
+    a_push(a_num(y));
+    AStatus st = a_call(tg_shake_cb, base);
+    if (st == A_OK) {
+        a_settop(base);
+    } else {
+        tg_cb_st = st;
+    }
 }
 
 static void tg_on_sequence (void* user, int seq, const void* data) {
@@ -915,14 +931,7 @@ static void tg_player (float x, float y) {
         npos.y -= 32;
         tx_player_set_pos(&tg_tux, npos);
     }
-
-    /* FIXME: This is a really dirty workaround for this strange camera jump */
-    tc_init(&tg_cam, 1280.0f, 800.0f);
-    tx_player_set_pos(&tg_tux, tx_vec_add(tx_obj_get_pos(&tg_tux.col), tx_vec(-32, 0)));
-    tc_reset(&tg_cam, &tg_sec, tx_obj_get_pos(&tg_tux.col));
-    tc_update(&tg_cam, &tg_sec, &tg_tux, 1);
-    tx_player_set_pos(&tg_tux, tx_vec_add(tx_obj_get_pos(&tg_tux.col), tx_vec(32, 0)));
-    tc_update(&tg_cam, &tg_sec, &tg_tux, 1);
+    /* then the camera, in game/session.atm */
 }
 
 /* A logical step, in the order of the original: the time, the input
@@ -948,7 +957,6 @@ static void tg_key (int control, int value) {
  * manager), then the other objects, which are tasks in Atmos. */
 static void tg_step_player (void) {
     tx_player_update(&tg_tux, tg_dt);
-    tc_update(&tg_cam, &tg_sec, &tg_tux, tg_dt);
 }
 
 /* The collisions, and the objects that come and go. */

@@ -1,0 +1,197 @@
+;; The camera of a sector (`Camera`, src/object/camera.cpp of SuperTux
+;; v0.7.0), in the mode "normal" and with a scale of 1, in the 32-bit
+;; floats of the original, operation by operation. The other modes
+;; (manual, autoscroll, scrollto), the scale, and the earthquake are not
+;; done yet.
+;;
+;; The C reads its translation (`tg_cam.translation`: the drawing, what is
+;; on the screen, the trace), which `publish` gives it after each change.
+
+import math
+
+val SP = import "sprites.atm"
+
+val EPSILON = 0.00001       ;; `CAMERA_EPSILON`
+val PEEK    = 0.03          ;; `GameConfig::camera_peek_multiplier`
+val PI      = 3.14159265358979323846
+
+;; `m_screen_size`, `m_translation`, `m_lookahead_pos`, `m_peek_pos`,
+;; `m_cached_translation`, `m_earthquake_last_offset`, and the shake
+pin cam = [
+    sw=0, sh=0, x=0, y=0, look_x=0, look_y=0, peek_x=0, peek_y=0, cached_x=0, cached_y=0,
+    earthquake=0, shake=SP.timer(), shake_speed=0, shake_x=0, shake_y=0,
+]
+
+;; `static Vector last_player_pos` of `update_scroll_normal`: set at the
+;; first call of the program, and kept from then on
+pin last = [x=0, y=0, set=false]
+
+;; `math::clamp`
+func clamp (v, lo, hi) {
+    ifs {
+        v < lo => lo
+        v > hi => hi
+        else   => v
+    }
+}
+
+;; the size of the sector (`Sector::get_width`, `get_height`)
+func width () {
+    `:number tx__sector_get_width(&tg_sec)`
+}
+func height () {
+    `:number tx__sector_get_height(&tg_sec)`
+}
+
+;; the translation, for the C
+func publish () {
+    val x, y, w, h = cam.x, cam.y, cam.sw, cam.sh
+    ```
+    tg_cam.translation = tx_vec((float) a_dbl($x), (float) a_dbl($y));
+    tg_cam.screen_size = tx_vec((float) a_dbl($w), (float) a_dbl($h));
+    ```
+}
+
+;; `Camera::Camera`
+func init (w, h) {
+    set cam.sw, cam.sh = w, h
+    set cam.x, cam.y, cam.look_x, cam.look_y = 0, 0, 0, 0
+    set cam.peek_x, cam.peek_y, cam.cached_x, cam.cached_y = 0, 0, 0, 0
+    set cam.earthquake, cam.shake_speed, cam.shake_x, cam.shake_y = 0, 0, 0, 0
+    set cam.shake = SP.timer()
+    publish()
+}
+
+;; `Camera::keep_in_bounds`, not in the mode "manual": a translation, in
+;; bounds
+func keep_in_bounds (x, y) {
+    val w, h = width(), height()
+    ;; remove any earthquake offset from the translation
+    var tx, ty = x, y - cam.earthquake
+    ;; don't scroll before the start or after the sector's end
+    set tx = clamp(tx, 0.0, w - cam.sw)
+    set ty = clamp(ty, 0.0, h - cam.sh)
+    ;; add any earthquake offset we may have removed earlier
+    set ty = ty + cam.earthquake
+    if h < cam.sh {
+        set ty = (h / 2.0) - (cam.sh / 2.0)
+    }
+    if w < cam.sw {
+        set tx = (w / 2.0) - (cam.sw / 2.0)
+    }
+    (tx, ty)
+}
+
+;; `Camera::reset`, at the position of the player
+func reset (px, py) {
+    set cam.x = px - (cam.sw / 2.0)
+    set cam.y = py - (cam.sh / 2.0)
+    set cam.shake_speed = 0
+    set cam.shake.period = 0
+    set cam.x, cam.y = keep_in_bounds(cam.x, cam.y)
+    set cam.cached_x, cam.cached_y = cam.x, cam.y
+    publish()
+}
+
+;; `Camera::shake`: the timer runs for 100 times the duration, as in the
+;; original
+func shake (duration, x, y) {
+    SP.timer_start(cam.shake, duration * 100.0)
+    set cam.shake_x, cam.shake_y = x, y
+    set cam.shake_speed = 1.57079632679489661923 / duration     ;; `math::PI_2`
+}
+
+;; `Camera::update_shake`: the elastic easing
+func update_shake () {
+    if SP.timer_started(cam.shake) {
+        val s = cam.shake_speed
+        val ease = math.pow(2.0, -0.8 * (s * SP.timer_gone(cam.shake))) *
+                   math.sin((((0.8 * s * SP.timer_gone(cam.shake)) - 0.75) * (2.0 * PI)) / 3.0)
+        set cam.x = cam.x - (cam.shake_x * ease)
+        set cam.y = cam.y - (cam.shake_y * ease)
+    }
+}
+
+;; `Camera::update_scroll_normal`
+func update_scroll_normal (dt) {
+    val px = `:number tx_rect_left(&tg_tux.col.bbox)`
+    val py = `:number tx_rect_bottom(&tg_tux.col.bbox)`
+    val dying = `:boolean tg_tux.dying`
+    if !last.set {
+        set last.x, last.y, last.set = px, py, true
+    }
+    val delta_x = px - last.x
+    set last.x, last.y = px, py
+
+    ;; check that we don't have division by zero later
+    if dt < EPSILON {
+        return nil
+    }
+
+    ;; vertical scrolling
+    if !dying {
+        set cam.cached_y = clamp(cam.cached_y, py - (cam.sh * 0.67), py - (cam.sh * 0.33))
+    }
+    set cam.y = cam.cached_y
+    if !dying {
+        val top_edge, bottom_edge = cam.sh * 0.3, cam.sh * 0.7
+        val compensation = py - cam.y
+        val peek_to = ifs {
+            `:boolean tg_tux.peekingY == TX_DIR_UP`   => bottom_edge - compensation
+            `:boolean tg_tux.peekingY == TX_DIR_DOWN` => top_edge - compensation
+            else => 0
+        }
+        if (cam.y + cam.sh) < height() {
+            set cam.peek_y = cam.peek_y + ((peek_to - cam.peek_y) * PEEK)
+        }
+        set cam.y = cam.y - cam.peek_y
+        set cam.y = clamp(cam.y, py - (cam.sh * 0.7), py - (cam.sh * 0.3))
+        set cam.cached_y = clamp(cam.cached_y, py - (cam.sh * 0.7), py - (cam.sh * 0.3))
+    }
+
+    ;; horizontal scrolling
+    if !dying {
+        val left_end, right_end = cam.sw * 0.4, cam.sw * 0.6
+        if (delta_x < -EPSILON) || (delta_x > EPSILON) {        ;; walking left or right
+            set cam.look_x = cam.look_x - (delta_x * 0.8)
+        }
+        set cam.look_x = clamp(cam.look_x, left_end, right_end)
+        ;; adjust for level ends
+        if px < left_end {
+            set cam.look_x = left_end
+        }
+        if px > (width() - left_end) {
+            set cam.look_x = right_end
+        }
+        set cam.cached_x = px - cam.look_x
+    }
+    set cam.x = cam.cached_x
+    if !dying {
+        val left_edge, right_edge = cam.sw * 0.1666, cam.sw * 0.8334
+        val compensation = px - cam.x
+        val peek_to = ifs {
+            `:boolean tg_tux.peekingX == TX_DIR_LEFT`  => right_edge - compensation
+            `:boolean tg_tux.peekingX == TX_DIR_RIGHT` => left_edge - compensation
+            else => 0
+        }
+        set cam.peek_x = cam.peek_x + ((peek_to - cam.peek_x) * PEEK)
+        set cam.x = cam.x - cam.peek_x
+        set cam.x = clamp(cam.x, px - (cam.sw * 0.8334), px - (cam.sw * 0.1666))
+        set cam.cached_x = clamp(cam.cached_x, px - (cam.sw * 0.8334), px - (cam.sw * 0.1666))
+    }
+
+    set cam.x, cam.y = keep_in_bounds(cam.x, cam.y)
+    set cam.cached_x, cam.cached_y = keep_in_bounds(cam.cached_x, cam.cached_y)
+}
+
+;; `Camera::update`, in the mode "normal", with one player and a scale of
+;; 1 (`update_scale` adds `screen_size * (1 - 1) / 2`)
+func update (dt) {
+    update_scroll_normal(dt)
+    set cam.x = cam.x + ((cam.sw * (1.0 - 1.0)) / 2.0)
+    set cam.y = cam.y + ((cam.sh * (1.0 - 1.0)) / 2.0)
+    update_shake()
+    publish()
+}
+
+[init=init, reset=reset, shake=shake, update=update]

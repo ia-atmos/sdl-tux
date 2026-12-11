@@ -31,6 +31,7 @@ val D = import "data.atm"
 val data, TILE = D.data, D.TILE
 val SP = import "sprites.atm"
 val O = import "object.atm"
+val C = import "camera.atm"
 
 ;; `BadGuy::State`
 pin BG = [INIT=0, INACTIVE=1, ACTIVE=2, SQUISHED=3, FADING=4, FALLING=5]
@@ -81,7 +82,7 @@ task Explosion (life, x, y, push_strength) {
     ;; `Explosion::explode`
     val func explode () {
         set st = :exploding
-        `tc_shake(&tg_cam, .1f, 0.f, 10.f);`
+        C.shake(0.1, 0.0, 10.0)
         set a.loops = 1                         ;; `set_animation_loops(1)`
         `tg_looks[$l.u.i].angle = tr_randf(&tg_grand, 0, 360);`
         `tg_look_action_loops($l.u.i, "default", 1);`

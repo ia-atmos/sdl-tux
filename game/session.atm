@@ -16,6 +16,7 @@ val script = (import "script.atm").script
 val SP = import "sprites.atm"
 val O = import "object.atm"
 val B = import "badguy.atm"
+val C = import "camera.atm"
 ;; the classes of the badguys: each one adds itself to B.BADGUYS
 import "bad/snowball.atm"
 import "bad/spiky.atm"
@@ -744,6 +745,10 @@ task Life (lvl, ts, cont, n) {
         }
     }
     `tg_portable_cb = $portable;`
+    val func shake (duration, depth_x, depth_y) {
+        C.shake(duration, depth_x, depth_y)
+    }
+    `tg_shake_cb = $shake;`
 
     ;; `GameSession::start_sequence`
     val func sequence (seq) {
@@ -828,6 +833,14 @@ task Life (lvl, ts, cont, n) {
 
     `tg_flush();`
     `tg_player((float)a_dbl($x), (float)a_dbl($y));`
+    ;; the camera (FIXME of the original: "a really dirty workaround for
+    ;; this strange camera jump")
+    C.init(1280.0, 800.0)
+    `tx_player_set_pos(&tg_tux, tx_vec_add(tx_obj_get_pos(&tg_tux.col), tx_vec(-32, 0)));`
+    C.reset(`:number tx_obj_get_pos(&tg_tux.col).x`, `:number tx_obj_get_pos(&tg_tux.col).y`)
+    C.update(1.0)
+    `tx_player_set_pos(&tg_tux, tx_vec_add(tx_obj_get_pos(&tg_tux.col), tx_vec(32, 0)));`
+    C.update(1.0)
 
     ;; the sector is ready: the view, if any, builds what it draws
     emit @:global :sector
@@ -865,6 +878,7 @@ task Life (lvl, ts, cont, n) {
             ;; `Sector::update`: the scripts, the objects, the collisions
             emit :scripts
             `tg_step_player();`
+            C.update(`:number tg_dt`)
             emit :update
             ```
             tg_step_end();

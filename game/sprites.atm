@@ -34,6 +34,9 @@ func timer_check (t) {
 func timer_started (t) {
     (t.period != 0) && ((t.period - (game_time() - t.start)) > 0)
 }
+func timer_gone (t) {
+    game_time() - t.start
+}
 func timer_progress (t) {
     (game_time() - t.start) / t.period
 }
@@ -181,6 +184,6 @@ func anim_done (a) {
 }
 
 [game_time=game_time, timer=timer, timer_start=timer_start, timer_check=timer_check,
- timer_started=timer_started, timer_progress=timer_progress,
+ timer_started=timer_started, timer_gone=timer_gone, timer_progress=timer_progress,
  sprite_box=sprite_box, sprite_hitbox=sprite_hitbox, sprite_action=sprite_action,
  anim_new=anim_new, anim_set=anim_set, anim_update=anim_update, anim_done=anim_done]

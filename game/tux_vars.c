@@ -4,8 +4,6 @@
 
 float tx_game_time;
 
-TxVec tc_last_player_pos;
-int   tc_last_player_pos_init = 0;
 
 TxSector     tg_sec;
 TxPlayer     tg_tux;
@@ -49,6 +47,7 @@ FILE*     tg_trace_out;
 int       tg_trace_objs;
 int       tg_foremost;
 AVal tg_portable_cb;
+AVal tg_shake_cb;
 int   tg_near_n;
 int   tg_near_id[TG_NEAR_MAX];
 float tg_near_ax[TG_NEAR_MAX], tg_near_ay[TG_NEAR_MAX], tg_near_d[TG_NEAR_MAX];
