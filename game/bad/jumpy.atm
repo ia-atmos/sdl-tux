@@ -2,6 +2,7 @@
 
 val B = import "../badguy.atm"
 val O = import "../object.atm"
+val P = import "../player.atm"
 
 set B.BADGUYS.jumpy = [tag=:Bad.Jumpy, name="jumpy",
     sprite="images/creatures/jumpy/snowjumpy.sprite", freezable=true]
@@ -16,8 +17,7 @@ var func B.init (b :Bad.Jumpy) {
 func hit (b, bits, nx, ny) {
     ifs {
         (bits & O.HIT.BOTTOM) != 0 => {
-            val id = b.id
-            set b.ground_y = `:number tg_objs[$id.u.i-1]->bbox.y1`
+            set b.ground_y = b.o.box.y
             set b.ground_set = true
             B.set_vy(b, if b.state != B.BG.ACTIVE => 0 => -600)
             B.on_ground_hit(b, bits, nx, ny)
@@ -30,7 +30,7 @@ func hit (b, bits, nx, ny) {
 ;; `Jumpy::active_update`
 var func B.active_update (b :Bad.Jumpy) {
     super()
-    if `:boolean tg_player_alive()` {
+    if P.is_alive() {
         B.set_dir(b, B.toward_player(b))
     }
     val d = B.face(b)
@@ -38,8 +38,7 @@ var func B.active_update (b :Bad.Jumpy) {
         B.set_action(b, "editor-" ++ d)
         return nil
     }
-    val id = b.id
-    val y = `:number tg_objs[$id.u.i-1]->bbox.y1`
+    val y = b.o.box.y
     ifs {
         y > b.ground_y => B.set_action(b, d ++ "-down")
         y < (b.ground_y - 4) => B.set_action(b, d ++ "-up")

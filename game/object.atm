@@ -3,7 +3,7 @@
 ;; collisions and their looks, and the objects that both leave (coins
 ;; that rise or fall, particles).
 
-import math
+import math, string
 
 ```:prelude.h
 #include "game/tux.h"
@@ -14,20 +14,30 @@ import math
 ```
 
 val SP = import "sprites.atm"
+val R = import "rect.atm"
+val CO = import "coll.atm"
+val C = import "camera.atm"
 
 ;; The collision groups and the responses to a collision, as in the
 ;; original.
-pin COL = [DISABLED=0, MOVING_STATIC=1, MOVING=2, MOVING_ONLY_STATIC=3, STATIC=4, TOUCHABLE=5]
+pin COL = CO.GROUP
 pin HIT = [ABORT=0, CONTINUE=1, FORCE=2, LEFT=1, RIGHT=2, TOP=4, BOTTOM=8, CRUSH=16,
            FLAT=32, SIDES=15]   ;; FLAT: the normal of the slope has no x
 
 val PLAYER = 0      ;; the id of the player in a collision
 
-;; The kinds of the objects, for the collisions of the player (TX_OTHER_*),
-;; and the events that the player gives to a trigger (TX_EVENT_*).
-pin KIND = [OTHER=`:number TX_OTHER_OTHER`, TRIGGER=`:number TX_OTHER_TRIGGER`,
-            BADGUY=`:number TX_OTHER_BADGUY`]
-pin EVENT = [TOUCH=`:number TX_EVENT_TOUCH`, ACTIVATE=`:number TX_EVENT_ACTIVATE`]
+;; The kinds of the objects, for the collisions of the player, and the
+;; events that the player gives to a trigger.
+pin KIND = [OTHER=0, BULLET=1, PLAYER=2, TRIGGER=3, BADGUY=4]
+pin EVENT = [TOUCH=0, ACTIVATE=1]
+
+;; The sides of a hit (`CollisionHit`) as bits HIT.*, and FLAT when the
+;; normal of the slope has no x.
+func hit_bits (h) {
+    (if h.left => HIT.LEFT => 0) | (if h.right => HIT.RIGHT => 0) |
+        (if h.top => HIT.TOP => 0) | (if h.bottom => HIT.BOTTOM => 0) |
+        (if h.crush => HIT.CRUSH => 0) | (if h.nx == 0 => HIT.FLAT => 0)
+}
 
 ;; The offset of a tilemap that has a path, with the path stopped at its
 ;; starting node (`TileMap::finish_construction`): the position of the
@@ -63,9 +73,66 @@ func map_offset (sec, o) {
      node.y - h32 * (h.scale_y || 0) - (h.offset_y || 0))
 }
 
-;; A new object of the collisions: its id.
+;; The objects of the collisions of a life, by their id (from 1; the
+;; player, 0, is game/player.atm). As in the original, an object that is
+;; created enters the collisions at the end of the step (`flush`), and one
+;; that is removed is not valid at once, and leaves at the end of the step.
+pin world = [objs=[], looks=[]]
+
+func world_reset () {
+    set world.objs, world.looks = [], []
+}
+
+;; A new object of the collisions, with its physic, and its kind for the
+;; player (KIND.*).
 func obj_new (x, y, w, h, group, kind) {
-    `:number tg_obj_new((float)a_dbl($x), (float)a_dbl($y), (float)a_dbl($w), (float)a_dbl($h), (int)$group.u.i, (int)$kind.u.i)`
+    val o = CO.obj(#world.objs + 1, group)
+    CO.set_size(o, w * 1.0, h * 1.0)
+    CO.set_pos(o, x * 1.0, y * 1.0)
+    set o.ph, o.kind, o.entered = CO.physic(), kind, false
+    set world.objs@+ = o
+    o
+}
+func obj_del (o) {
+    set o.valid = false
+}
+;; the object of an id
+func obj_of (id) {
+    world.objs@(id - 1)
+}
+
+;; `flush_game_objects`: the removed leave, the created enter
+func flush () {
+    loop i,o in world.objs {
+        ifs {
+            !o         => nil       ;; gone
+            !o.valid   => {
+                if o.entered {
+                    CO.remove(o)
+                }
+                set world.objs@i = false
+            }
+            !o.entered => {
+                set o.entered = true
+                CO.add(o)
+            }
+        }
+    }
+}
+
+;; The movement of an object in this step, by its physic (`get_movement`).
+func physic_move (o) {
+    val mx, my = CO.movement_of(o.ph, step_dt())
+    CO.set_movement(o, mx, my)
+}
+
+;; Where the looks of the objects are drawn: at their boxes, before a
+;; frame.
+func looks_place () {
+    loop l,o in world.looks {
+        val x, y = o.box.x, o.box.y
+        `tg_looks[$l.u.i].x = (float) a_dbl($x); tg_looks[$l.u.i].y = (float) a_dbl($y);`
+    }
 }
 
 ;; What the session keeps across the lives of a level.
@@ -81,9 +148,67 @@ pin status = [coins=100, state=[]]
 ;; the task changes as its behavior changes.
 
 ;; The look of an object (game/tux.h): its sprite, at a position, in a
-;; layer. Gives its index.
+;; layer. Gives its index. It goes at the box of an object, if any
+;; (`look_obj`), until it is gone (`look_del`).
 func look_new (sprite, x, y, layer) {
     `:number tg_look_new($sprite:text, (float) a_dbl($x), (float) a_dbl($y), (int) $layer.u.i)`
+}
+func look_obj (l, o) {
+    set world.looks@l = o
+}
+func look_del (l) {
+    set world.looks@l = nil
+    `tg_look_del($l.u.i);`
+}
+
+;; `graphicsRandom.rand(lo, hi)`, `randf(lo, hi)`
+func rand_i (lo, hi) {
+    `:number tr_rand(&tg_grand, (int) $lo.u.i, (int) $hi.u.i)`
+}
+func rand_f (lo, hi) {
+    `:number tr_randf(&tg_grand, (float) a_dbl($lo), (float) a_dbl($hi))`
+}
+
+;; `Sector::add<Particles>`: the random numbers that `n` particles draw
+;; (they are not drawn yet)
+func particles (min_angle, max_angle, min_v, max_v, n) {
+    loop in n {
+        if min_v != max_v {
+            rand_f(min_v, max_v)
+        }
+        if min_angle != max_angle {
+            rand_f(min_angle * 1.0, max_angle * 1.0)
+        }
+    }
+}
+
+;; The trace (tools/bench/README.md): whether it is on, and its lines `B`
+;; (`objs`, TUX_TRACE_OBJS) and `C` (`camera`, TUX_TRACE_CAMERA).
+pin trace = [on=false, objs=false, camera=false]
+
+;; `TuxTestTrace::badguy_state`: the line `E` of a badguy `o`, during the
+;; step
+func trace_state (o, from, to) {
+    set o.state = to
+    if trace.on {
+        print(string.format("%d E %d %s %d>%d %.9g %.9g", `:number tg_tick`, o.uid & 0xFFFFFFFF, o.cls,
+            from, to, o.box.x, o.box.y))
+    }
+}
+
+;; The lines `B`, after the step: the badguys in the sector, in its order.
+func trace_badguys () {
+    loop _,o in world.objs {
+        if o && o.entered && o.uid {
+            print(string.format("%d B %d %s %.9g %.9g %.9g %.9g s=%d d=%s", `:number tg_tick`,
+                o.uid & 0xFFFFFFFF, o.cls, o.box.x, o.box.y, o.ph.vx, o.ph.vy, o.state, if o.left => "L" => "R"))
+        }
+    }
+}
+
+;; `bbox.overlaps(player.bbox.grown(border))`
+func touches_player (o, border) {
+    R.overlaps(o.box, R.grown(CO.sec.player.box, border, border))
 }
 
 ;; The layers of the original (`LAYER_OBJECTS`).
@@ -104,7 +229,7 @@ task BouncyCoin (x, y, emerge, sprite) {
     var emerge_distance = if emerge => 32 => 0     ;; the height of its sprite
     val l = look_new(sprite, x, y, LAYER_OBJECTS - 5)
     defer {
-        `tg_look_del($l.u.i);`
+        look_del(l)
     }
     ;; `BouncyCoin::draw`: its layer, and its alpha
     val func look () {
@@ -132,47 +257,47 @@ task BouncyCoin (x, y, emerge, sprite) {
 ;; collected as a coin.
 task HeavyCoin (life, objs, x, y, vx) {
     val sprite = "images/objects/coin/coin.sprite"
-    val id = obj_new(x, y, 32, 32, COL.MOVING, KIND.OTHER)
-    `TG_PHYS($id.u.i).vx = (float) a_dbl($vx);`
+    val o = obj_new(x, y, 32, 32, COL.MOVING, KIND.OTHER)
+    val id = o.id
+    set o.ph.vx = vx
     val l = look_new(sprite, x, y, LAYER_OBJECTS - 1)
-    `tg_looks[$l.u.i].obj = $id.u.i;`
+    look_obj(l, o)
     set pub = [resp=HIT.ABORT, kind=:coin]
     set life.byid@id = task
     defer {
         set life.byid@id = nil
-        `tg_obj_del($id.u.i);`
-        `tg_look_del($l.u.i);`
+        obj_del(o)
+        look_del(l)
     }
     var last = 0            ;; the sides of the last hit (`m_last_hit`)
     par :any {
         loop on :update {
-            `tg_obj_physic_move($id.u.i);`
+            physic_move(o)
         }
     } with {
         ;; `HeavyCoin::collision_solid`
         loop e on :solid {
             val bits = e@0
             if (bits & HIT.BOTTOM) != 0 {
-                if `:boolean TG_PHYS($id.u.i).vy > 200` {
-                    `TG_PHYS($id.u.i).vy = -99;`         ;; it bounces
+                if o.ph.vy > 200 {
+                    set o.ph.vy = -99.0         ;; it bounces
                 } else {
-                    `TG_PHYS($id.u.i).vx = 0; TG_PHYS($id.u.i).vy = 0;`
+                    set o.ph.vx, o.ph.vy = 0.0, 0.0
                 }
             }
             if (bits & (HIT.LEFT | HIT.RIGHT)) != 0 {
-                `TG_PHYS($id.u.i).vx = -TG_PHYS($id.u.i).vx;`
+                set o.ph.vx = -o.ph.vx
             }
             if (bits & HIT.TOP) != 0 {
-                `TG_PHYS($id.u.i).vy = -TG_PHYS($id.u.i).vy;`
+                set o.ph.vy = -o.ph.vy
             }
             set last = bits
         }
     } with {
         ;; `Coin::collision`: collected by the player
-        await :hit -> filter \{ (it@0 == PLAYER) && `:boolean tg_touches_player($id.u.i, -0.1f)` }
+        await :hit -> filter \{ (it@0 == PLAYER) && touches_player(o, -0.1) }
         set status.coins = math.min(status.coins + 1, 9999)
-        val px, py = `:number tg_objs[$id.u.i-1]->bbox.x1`, `:number tg_objs[$id.u.i-1]->bbox.y1`
-        spawn @objs BouncyCoin(px, py, false, sprite)
+        spawn @objs BouncyCoin(o.box.x, o.box.y, false, sprite)
     }
 }
 
@@ -188,7 +313,7 @@ task SpriteParticle (sprite, action, x, y, vx, vy, ax, ay, layer) {
     val l = look_new(sprite, px, py, layer)
     `tg_look_action_loops($l.u.i, $action:text, 1);`
     defer {
-        `tg_look_del($l.u.i);`
+        look_del(l)
     }
     pin a = SP.anim_new()
     SP.anim_set(a, sprite, action, 1)
@@ -202,7 +327,7 @@ task SpriteParticle (sprite, action, x, y, vx, vy, ax, ay, layer) {
         set py += vy_ * dt
         set vx_ += ax * dt
         set vy_ += ay * dt
-        until !`:boolean tg_cam_contains((float) a_dbl($px), (float) a_dbl($py))`
+        until !C.contains(px, py)
         `tg_looks[$l.u.i].x = (float) a_dbl($px);`
         `tg_looks[$l.u.i].y = (float) a_dbl($py);`
         ;; the sprite advances when it is drawn, after the step
@@ -210,7 +335,11 @@ task SpriteParticle (sprite, action, x, y, vx, vy, ax, ay, layer) {
     }
 }
 
-[COL=COL, HIT=HIT, PLAYER=PLAYER, KIND=KIND, EVENT=EVENT,
- map_offset=map_offset, obj_new=obj_new, status=status, look_new=look_new,
+[COL=COL, HIT=HIT, PLAYER=PLAYER, KIND=KIND, EVENT=EVENT, hit_bits=hit_bits,
+ map_offset=map_offset, world=world, world_reset=world_reset, obj_new=obj_new,
+ obj_del=obj_del, obj_of=obj_of, rand_i=rand_i, rand_f=rand_f, particles=particles,
+ trace=trace, trace_state=trace_state, trace_badguys=trace_badguys, flush=flush, physic_move=physic_move,
+ touches_player=touches_player, looks_place=looks_place, look_obj=look_obj,
+ look_del=look_del, status=status, look_new=look_new,
  LAYER_OBJECTS=LAYER_OBJECTS, step_dt=step_dt,
  BouncyCoin=BouncyCoin, HeavyCoin=HeavyCoin, SpriteParticle=SpriteParticle]

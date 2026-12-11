@@ -18,9 +18,8 @@
 ;; (the lines `E`), and the lines `B` of the trace are printed by C
 ;; (game/tux.h, `tg_bg_trace`).
 ;;
-;; What asks for the collision system of the sector is in C (game/tux.h,
-;; `tg_bg_*`): whether the badguy is off screen, in water, over a ledge
-;; (`might_fall`, by raycasts).
+;; Its object of the collisions, with its physic, is `b.o`; the trace reads
+;; there its uid, its class, its state and its direction.
 ;;
 ;; Not done yet: frozen and burning badguys (ice and fire bullets), wind,
 ;; ice physics on ice tiles, and the dead script.
@@ -33,6 +32,8 @@ val data, TILE = D.data, D.TILE
 val SP = import "sprites.atm"
 val O = import "object.atm"
 val C = import "camera.atm"
+val R = import "rect.atm"
+val CO = import "coll.atm"
 
 ;; `BadGuy::State`
 pin BG = [INIT=0, INACTIVE=1, ACTIVE=2, SQUISHED=3, FADING=4, FALLING=5]
@@ -56,6 +57,26 @@ func uid_of (life, k) {
     (((2 * life.n) - 1) * 16777216) + k + 4
 }
 
+;; `Explosion::explode`: the objects near the middle of the explosion `o`
+;; (`get_nearby_objects`), that it sees, with the speed that it gives each
+;; one, and the distance.
+func near (o, push_strength) {
+    val cx, cy = R.middle_x(o.box), R.middle_y(o.box)
+    val ret = []
+    loop _,n in CO.nearby(cx, cy, 128.0 * 32.0) {
+        if CO.free_line_of_sight(cx, cy, n.box.x, n.box.y, true, nil) {
+            val dx, dy = R.middle_x(n.box) - cx, R.middle_y(n.box) - cy
+            val distance = math.sqrt((dx * dx) + (dy * dy))
+            if distance > 1.0 {
+                val force = math.min(push_strength / (distance * distance), 200.0)
+                val inv = 1.0 / math.sqrt((dx * dx) + (dy * dy))   ;; `glm::normalize`
+                set ret@+ = [o=n, ax=(dx * inv) * force, ay=(dy * inv) * force, d=distance]
+            }
+        }
+    }
+    ret
+}
+
 ;; An explosion (`Explosion`), at `x`, `y` (its middle): it explodes at its
 ;; first update (it shakes the camera, throws particles, pushes the
 ;; player and the walking badguys, shakes and opens the blocks near), kills
@@ -63,16 +84,18 @@ func uid_of (life, k) {
 task Explosion (life, x, y, push_strength) {
     val sprite = "images/objects/explosion/explosion.sprite"
     val box = SP.sprite_box(sprite, "default")
-    val id = O.obj_new(x, y, box@2, box@3, O.COL.MOVING, O.KIND.OTHER)
-    `tg_explosion_center($id.u.i);`
+    val o = O.obj_new(x, y, box@2, box@3, O.COL.MOVING, O.KIND.OTHER)
+    val id = o.id
+    ;; centered at its position
+    CO.set_pos(o, o.box.x - (R.middle_x(o.box) - o.box.x), o.box.y - (R.middle_y(o.box) - o.box.y))
     val l = O.look_new(sprite, x, y, O.LAYER_OBJECTS + 40)
-    `tg_looks[$l.u.i].obj = $id.u.i;`
+    O.look_obj(l, o)
     set pub = [resp=O.HIT.ABORT, kind=:explosion]
     set life.byid@id = task
     defer {
         set life.byid@id = nil
-        `tg_obj_del($id.u.i);`
-        `tg_look_del($l.u.i);`
+        O.obj_del(o)
+        O.look_del(l)
     }
     pin a = SP.anim_new()
     SP.anim_set(a, sprite, "default", -1)
@@ -87,35 +110,26 @@ task Explosion (life, x, y, push_strength) {
         set a.loops = 1                         ;; `set_animation_loops(1)`
         `tg_looks[$l.u.i].angle = tr_randf(&tg_grand, 0, 360);`
         `tg_look_action_loops($l.u.i, "default", 1);`
-        ```
-        {
-            TxObj* o = tg_objs[$id.u.i-1];
-            tg_on_particles(NULL, tx_rect_middle(&o->bbox), -360, 360, 450.0f, 900.0f,
-                tx_vec(0, tg_sec.gravity*100), 100, .4f, .4f, .4f, 3, .8f, 49);
-        }
-        ```
+        O.particles(-360, 360, 450.0, 900.0, 100)
         if push_strength > 0 {
-            `tg_explosion_near($id.u.i, (float) a_dbl($push_strength), 0);`
-            val cx = `:number tx_rect_middle(&tg_objs[$id.u.i-1]->bbox).x`
-            loop i in `:number tg_near_n` {
-                val oid = `:number tg_near_id[$i.u.i]`
-                val d = `:number tg_near_d[$i.u.i]`
-                if oid == O.PLAYER {
+            val cx = R.middle_x(o.box)
+            loop _,n in near(o, push_strength) {
+                if n.o.id == O.PLAYER {
                     if !P.p.stone {
-                        P.add_velocity(`:number tg_near_ax[$i.u.i]`, `:number tg_near_ay[$i.u.i]`)
+                        P.add_velocity(n.ax, n.ay)
                     }
                 } else {
-                    val t = life.byid@oid
+                    val t = life.byid@(n.o.id)
                     if t {
                         match t.pub.kind {
                             :badguy => {
                                 ;; a walking badguy, active, gets the speed
                                 if t.pub.walks && t.pub.active {
-                                    `TG_PHYS($oid.u.i).vx = TG_PHYS($oid.u.i).vx + tg_near_ax[$i.u.i];`
-                                    `TG_PHYS($oid.u.i).vy = TG_PHYS($oid.u.i).vy + tg_near_ay[$i.u.i];`
+                                    set n.o.ph.vx = n.o.ph.vx + n.ax
+                                    set n.o.ph.vy = n.o.ph.vy + n.ay
                                 }
                             }
-                            :block => emit @t :explode [d, cx]
+                            :block => emit @t :explode [n.d, cx]
                             else => nil
                         }
                     }
@@ -171,38 +185,30 @@ task Explosion (life, x, y, push_strength) {
 ;; ---------------------------------------------------------------------
 ;; What every badguy does, as functions of its state `b`
 
-;; the physic, in C
+;; the physic
 func vx (b) {
-    val id = b.id
-    `:number TG_PHYS($id.u.i).vx`
+    b.o.ph.vx
 }
 func vy (b) {
-    val id = b.id
-    `:number TG_PHYS($id.u.i).vy`
+    b.o.ph.vy
 }
 func set_vx (b, v) {
-    val id = b.id
-    `TG_PHYS($id.u.i).vx = (float) a_dbl($v);`
+    set b.o.ph.vx = v * 1.0
 }
 func set_vy (b, v) {
-    val id = b.id
-    `TG_PHYS($id.u.i).vy = (float) a_dbl($v);`
+    set b.o.ph.vy = v * 1.0
 }
 func set_ax (b, v) {
-    val id = b.id
-    `TG_PHYS($id.u.i).ax = (float) a_dbl($v);`
+    set b.o.ph.ax = v * 1.0
 }
 func set_ay (b, v) {
-    val id = b.id
-    `TG_PHYS($id.u.i).ay = (float) a_dbl($v);`
+    set b.o.ph.ay = v * 1.0
 }
 func gravity (b, enabled) {
-    val id = b.id
-    `TG_PHYS($id.u.i).gravity_enabled_flag = a_truthy($enabled);`
+    set b.o.ph.gravity = enabled
 }
 func group (b, g) {
-    val id = b.id
-    `tg_obj_group($id.u.i, (int) $g.u.i);`
+    set b.o.group = g
 }
 ;; `set_colgroup_active`: the group when active, and now, if active
 func colgroup (b, g) {
@@ -222,8 +228,7 @@ func back (d) {
 }
 ;; the direction toward the player (`get_nearest_player`)
 func toward_player (b) {
-    val id = b.id
-    if `:boolean tg_tux.col.bbox.x1 > tg_objs[$id.u.i-1]->bbox.x1` => :right => :left
+    if P.p.o.box.x > b.o.box.x => :right => :left
 }
 
 ;; `MovingSprite::set_action(name, dir)`: the action, and its hitbox
@@ -232,25 +237,24 @@ func set_action (b, act, loops) {
     if aw == nil {
         return nil              ;; no such action: no change
     }
-    val id, l, lp = b.id, b.l, loops || -1
+    val l, lp = b.l, loops || -1
     if (b.anim.act == nil) || (b.anim.name !? act) {
         SP.anim_set(b.anim, b.sprite, act, lp)
         set b.anim.name = act
     }
     `tg_look_action_loops($l.u.i, $act:text, (int) $lp.u.i);`
-    `tg_obj_size($id.u.i, (float) a_dbl($aw), (float) a_dbl($ah));`
+    CO.set_size(b.o, aw * 1.0, ah * 1.0)
 }
 func set_dir (b, d) {
     set b.dir = d
-    val id, left = b.id, d == :left
-    `tg_bg_left[$id.u.i] = a_truthy($left);`
+    set b.o.left = d == :left
 }
 
 ;; `BadGuy::set_state`
 func set_state (b, s) {
     if b.state != s {
-        val id, l, last = b.id, b.l, b.state
-        `tg_bg_state_trace($id.u.i, (int) $last.u.i, (int) $s.u.i);`
+        val l, last = b.l, b.state
+        O.trace_state(b.o, last, s)
         set b.state = s
         match s {
             BG.SQUISHED => SP.timer_start(b.state_timer, 2)
@@ -275,16 +279,24 @@ func set_state (b, s) {
     }
 }
 
+;; `Portable::grab`: the badguy goes to `x`, `y` in this step, at that speed
+func grab_move (b, x, y) {
+    val mx, my = x - b.o.box.x, y - b.o.box.y
+    CO.set_movement(b.o, mx, my)
+    val fps = 1000.0 / 15.0         ;; `LOGICAL_FPS`
+    set b.o.ph.vx, b.o.ph.vy = mx * fps, my * fps
+}
+
 ;; `BadGuy::run_dead_script` (no dead scripts yet): a glinting badguy
 ;; leaves a coin
 func run_dead_script (b) {
     if b.pub.active {
         set b.pub.active = false
         if b.glinting {
-            val id, objs = b.id, b.objs
-            val cx = `:number tx_rect_middle(&tg_objs[$id.u.i-1]->bbox).x - 16.0f`
-            val cy = `:number tg_objs[$id.u.i-1]->bbox.y1 - 32.0f`
-            val cvx = `:number tr_randf(&tg_grand, -96.0f, 96.0f)`
+            val objs = b.objs
+            val cx = R.middle_x(b.o.box) - 16.0
+            val cy = b.o.box.y - 32.0
+            val cvx = O.rand_f(-96.0, 96.0)
             spawn @objs O.HeavyCoin(b.life, objs, cx, cy, cvx)
         }
         set b.glinting = false
@@ -314,8 +326,12 @@ func on_ground_hit (b, bits, nx, ny) {
 
 ;; `BadGuy::active_update`
 func bad_active_update (b) {
-    val id, water = b.id, b.in_water
-    `tg_bg_move($id.u.i, a_truthy($water));`
+    val mx, my = CO.movement_of(b.o.ph, O.step_dt())
+    if b.in_water {
+        CO.set_movement(b.o, mx * 0.7, my * 0.3)
+    } else {
+        CO.set_movement(b.o, mx, my)
+    }
 }
 
 ;; `BadGuy::collision_solid`
@@ -339,9 +355,8 @@ func turn_around (b, always) {
     if always || (b.state == BG.INIT) || (b.state == BG.INACTIVE) || (b.state == BG.ACTIVE) {
         set_action(b, face(b))
     }
-    val id = b.id
-    `TG_PHYS($id.u.i).vx = -TG_PHYS($id.u.i).vx;`
-    `TG_PHYS($id.u.i).ax = -TG_PHYS($id.u.i).ax;`
+    set b.o.ph.vx = -b.o.ph.vx
+    set b.o.ph.ax = -b.o.ph.ax
     ;; if we get dizzy, we fall off the screen
     if SP.timer_started(b.turn_timer) {
         val c = b.turn_counter
@@ -426,9 +441,9 @@ var func collision_player (b :Bad, bits) {
     }
     ;; the player carries a badguy: both die (the carried one is let
     ;; go twice, as the original: by itself, and by `stop_grabbing`)
-    val g = P.p.grabbed || -1
-    val tg = b.life.byid@g
-    if (g > 0) && tg && (tg.pub.kind == :badguy) {
+    val g = P.p.grabbed
+    val tg = g && b.life.byid@(g.id)
+    if tg && (tg.pub.kind == :badguy) {
         emit @tg :ungrab [P.p.dir]
         P.ungrab_object()          ;; `stop_grabbing`
         emit @tg :kill_fall
@@ -449,14 +464,13 @@ var func collision (b :Bad, other, bits) {
     }
     val t = b.life.byid@other
     if t && (t.pub.kind == :badguy) {
-        if t.pub.active && `:boolean tg_objs[$other.u.i-1]->group == TX_COLGROUP_MOVING` {
+        if t.pub.active && (O.obj_of(other).group == O.COL.MOVING) {
             return collision_badguy(b, t, bits)
         }
     }
     if other == O.PLAYER {
         ;; hit from above?
-        val id = b.id
-        if `:boolean tx_rect_bottom(&tg_tux.col.bbox) < (tx_rect_top(&tg_objs[$id.u.i-1]->bbox) + 16)` {
+        if R.bottom(P.p.o.box) < (b.o.box.y + 16) {
             if P.p.stone {
                 kill_fall(b)
                 return O.HIT.FORCE
@@ -506,8 +520,8 @@ var func active_update (b :Bad.Walking) {
             set_ax(b, -1.0 * dest)
         }
     }
-    val id, drop, left = b.id, b.max_drop, b.dir == :left
-    if (drop > -1) && b.on_ground && `:boolean tg_bg_might_fall($id.u.i, (int) a_dbl($drop) + 1, a_truthy($left))` {
+    val drop = b.max_drop
+    if (drop > -1) && b.on_ground && might_fall(b, math.floor(drop) + 1) {
         turn_around(b)
     }
     ifs {
@@ -553,41 +567,140 @@ var func collision_badguy (b :Bad.Walking, t, bits) {
 ;; ---------------------------------------------------------------------
 ;; A badguy of a level, of the class `cls` of BADGUYS
 
+;; ---------------------------------------------------------------------
+;; What a badguy asks of the sector
+
+;; `BadGuy::is_offscreen`: far from the player and from the middle of the
+;; camera (not while no player is alive)
+func offscreen (b) {
+    if !P.is_alive() {
+        return false
+    }
+    val bx, by = R.middle_x(b.o.box), R.middle_y(b.o.box)
+    val cx, cy = C.center()
+    val px, py = R.middle_x(P.p.o.box) - bx, R.middle_y(P.p.o.box) - by
+    val dx, dy = cx - bx, cy - by
+    !(((math.abs(px) <= 1280) && (math.abs(py) <= 800)) ||
+      ((math.abs(dx) <= 1280) && (math.abs(dy) <= 800)))
+}
+
+;; `BadGuy::update`: out of the sector
+func out (b) {
+    val box = b.o.box
+    (box.x > CO.width()) || (box.x < -box.w) || (box.y > CO.height())
+}
+
+;; `BadGuy::update`, on the water (not frozen): the new `m_in_water`, and
+;; the gravity
+func water (b, was) {
+    val box = b.o.box
+    val g1 = R.grown(box, 1.0, 1.0)
+    val still = was && !CO.free_of_tiles(g1, true, CO.TILE_WATER)
+    val top = R.copy(box)
+    R.set_bottom(top, R.bottom(box) - (box.h / 3.0))
+    R.set_top(top, box.y + (box.h / 3.0))
+    if b.o.ph.gravity {
+        set b.o.ph.gmod = if !CO.free_of_tiles(top, true, CO.TILE_WATER) => 0.3 => 1.0
+    }
+    still
+}
+
+;; `!Sector::get().is_free_of_tiles(bbox.grown(-4.f), false, Tile::WATER)`
+func in_water (b) {
+    !CO.free_of_tiles(R.grown(b.o.box, -4.0, -4.0), false, CO.TILE_WATER)
+}
+
+;; `!is_free_of_tiles(bbox.grown(-6.f), true, Tile::HURTS)`
+func hurt (b) {
+    !CO.free_of_tiles(R.grown(b.o.box, -6.0, -6.0), true, CO.TILE_HURTS)
+}
+
+;; whether the first tile of a ray is a slope
+func slope_hit (r) {
+    (r.tile != nil) && (r.tile < CO.sec.count) && ((CO.sec.attrs@(r.tile) & CO.TILE_SLOPE) != 0)
+}
+
+;; `BadGuy::might_fall(height)`: over a ledge, by raycasts; down a slope
+;; it walks on (`m_detected_slope`, `b.slope`), it does not fall
+func might_fall (b, height) {
+    val box = b.o.box
+    val left = b.dir == :left
+    val oy = R.bottom(box) + 1.0
+    val fh = height * 1.0
+
+    if b.slope == 0 {
+        val ex, ey = if left => box.x => R.right(box), oy - 2.0
+        val r = CO.first_intersection(ex, ey, ex, (ey + fh) + 2.0, nil, b.o)
+        if !r {
+            return true
+        }
+        if slope_hit(r) {
+            val dir = CO.sec.datas@(r.tile)
+            val d = dir & CO.DIR_MASK
+            val south = (d == CO.SOUTHWEST) || (d == CO.SOUTHEAST)
+            val east = (d == CO.NORTHEAST) || (d == CO.SOUTHEAST)
+            if south && (if left => east => !east) {
+                set b.slope = dir
+            }
+        }
+    }
+
+    if b.slope != 0 {
+        val dirmult = if left => 1.0 => -1.0
+        val rearx = if left => R.right(box) => box.x
+        val startoff = (box.w / 5.0) * dirmult
+        val ex, ey = rearx - startoff, oy
+        val endoff = startoff - (2.0 * dirmult)
+        val r = CO.first_intersection(ex, ey, ex + endoff, ey + 80.0, nil, b.o)
+        if !r {
+            set b.slope = 0
+            return true
+        }
+        if (r.box.y - oy) > (fh + 1.0) {
+            set b.slope = 0
+            return true
+        }
+        if slope_hit(r) {
+            return false
+        }
+        set b.slope = 0
+    }
+    false
+}
+
 ;; `BadGuy::update`
 func update (b) {
-    val id = b.id
-    if `:boolean tg_bg_out($id.u.i)` && !b.grabbed {
+    if out(b) && !b.grabbed {
         run_dead_script(b)
         set b.removed = true
         return nil
     }
     ;; deactivate, if off screen and not falling down
-    if b.pub.active && `:boolean tg_bg_offscreen($id.u.i)` && (vy(b) <= 0) {
+    if b.pub.active && offscreen(b) && (vy(b) <= 0) {
         deactivate(b)
         set_state(b, BG.INACTIVE)
     }
-    val water = b.in_water
-    set b.in_water = `:boolean tg_bg_water($id.u.i, a_truthy($water))`
+    set b.in_water = water(b, b.in_water)
     match b.state {
         BG.ACTIVE => {
             set b.pub.active = true
             ;; a glinting badguy sparkles
-            if b.glinting && (`:number tr_rand(&tg_grand, 0, 8)` == 0) {
+            if b.glinting && (O.rand_i(0, 8) == 0) {
                 val objs = b.objs
-                val px = `:number tr_randf(&tg_grand, tg_objs[$id.u.i-1]->bbox.x1, tx_rect_right(&tg_objs[$id.u.i-1]->bbox))`
-                val py = `:number tr_randf(&tg_grand, tg_objs[$id.u.i-1]->bbox.y1, tx_rect_bottom(&tg_objs[$id.u.i-1]->bbox))`
+                val px = O.rand_f(b.o.box.x, R.right(b.o.box))
+                val py = O.rand_f(b.o.box.y, R.bottom(b.o.box))
                 spawn @objs O.SpriteParticle("images/particles/glint.sprite", "default", px, py, 0, 0, 0, 0, O.LAYER_OBJECTS + 6)
             }
             active_update(b)
         }
         BG.INIT => {
             set b.pub.active = false
-            set b.in_water = `:boolean tg_bg_in_water($id.u.i)`
+            set b.in_water = in_water(b)
             try_activate(b)
         }
         BG.INACTIVE => {
             set b.pub.active = false
-            set b.in_water = `:boolean tg_bg_in_water($id.u.i)`
+            set b.in_water = in_water(b)
             try_activate(b)
         }
         BG.SQUISHED => {
@@ -600,7 +713,7 @@ func update (b) {
                     set b.removed = true
                 }
             } else {
-                `tg_obj_physic_move($id.u.i);`
+                O.physic_move(b.o)
             }
         }
         BG.FADING => {
@@ -614,7 +727,7 @@ func update (b) {
         }
         BG.FALLING => {
             set b.pub.active = false
-            `tg_obj_physic_move($id.u.i);`
+            O.physic_move(b.o)
         }
     }
     set b.on_ground = false
@@ -622,12 +735,11 @@ func update (b) {
 
 ;; `BadGuy::try_activate`
 func try_activate (b) {
-    val id = b.id
-    if `:boolean tg_player_alive()` && !`:boolean tg_bg_offscreen($id.u.i)` {
+    if P.is_alive() && !offscreen(b) {
         set_state(b, BG.ACTIVE)
         if !b.initialized {
             if b.start_dir == :auto {
-                set_dir(b, if `:boolean tx_rect_left(&tg_tux.col.bbox) > tx_rect_right(&tg_objs[$id.u.i-1]->bbox)` => :right => :left)
+                set_dir(b, if P.p.o.box.x > R.right(b.o.box) => :right => :left)
             }
             initialize(b)
             set b.initialized = true
@@ -643,8 +755,7 @@ func collision_tile (b, attrs) {
             set b.in_water = true
         }
         if ((attrs & TILE.HURTS) != 0) {
-            val id = b.id
-            if `:boolean tg_bg_hurt($id.u.i)` || ((attrs & TILE.UNISOLID) != 0) {
+            if hurt(b) || ((attrs & TILE.UNISOLID) != 0) {
                 if (attrs & TILE.FIRE) == 0 {
                     kill_fall(b)
                 }
@@ -657,17 +768,18 @@ task BadGuy (life, objs, o, cls, uid) {
     val name = cls.name
     val sprite = o.sprite || cls.sprite
     val w, h = SP.sprite_hitbox(sprite, nil)
-    val id = O.obj_new(o.x, o.y, w, h, cls.group || O.COL.DISABLED, O.KIND.BADGUY)
+    val ob = O.obj_new(o.x, o.y, w, h, cls.group || O.COL.DISABLED, O.KIND.BADGUY)
+    val id = ob.id
     val l = O.look_new(sprite, o.x, o.y, cls.layer || O.LAYER_OBJECTS)
-    `tg_looks[$l.u.i].obj = $id.u.i;`
+    O.look_obj(l, ob)
     `tg_looks[$l.u.i].hidden = 1;`
     set pub = [resp=O.HIT.FORCE, kind=:badguy, active=false, freezable=cls.freezable,
                can_break=false, cls=cls.tag, walks=(cls.tag ?? :Bad.Walking)]
     set life.byid@id = task
     defer {
         set life.byid@id = nil
-        `tg_obj_del($id.u.i);`
-        `tg_look_del($l.u.i);`
+        O.obj_del(ob)
+        O.look_del(l)
     }
 
     val start_dir = match data.key(o.direction) {
@@ -677,7 +789,7 @@ task BadGuy (life, objs, o, cls, uid) {
     }
     pin b = [
         life = life, objs = objs, cls = cls, pub = pub,
-        id = id, l = l, sprite = sprite, start_dir = start_dir, start_y = o.y,
+        id = id, o = ob, l = l, sprite = sprite, start_dir = start_dir, start_y = o.y,
         state = BG.INIT, dir = if start_dir == :auto => :left => start_dir,
         initialized = false, on_ground = false, nx = 0, ny = 0,
         colgroup_active = cls.colgroup || O.COL.MOVING,
@@ -686,11 +798,11 @@ task BadGuy (life, objs, o, cls, uid) {
         state_timer = SP.timer(), turn_timer = SP.timer(), turn_counter = 0,
         alpha = 1, alpha_before = 1,
         walk_speed = cls.walk_speed, max_drop = cls.max_drop,
-        anim = SP.anim_new(),
+        anim = SP.anim_new(), slope = 0,
     ]
     tag(b, cls.tag)
-    val starts_left = b.dir == :left
-    `tg_bg_new($id.u.i, (uint32_t) $uid.u.i, $name:text, a_truthy($starts_left));`
+    ;; for the trace
+    set ob.uid, ob.cls, ob.state, ob.left = uid, name, BG.INIT, b.dir == :left
     init(b)
 
     par :any {
@@ -736,7 +848,7 @@ task BadGuy (life, objs, o, cls, uid) {
  vx=vx, vy=vy, set_vx=set_vx, set_vy=set_vy, set_ax=set_ax, set_ay=set_ay,
  gravity=gravity, group=group, colgroup=colgroup, face=face, back=back,
  toward_player=toward_player, set_action=set_action, set_dir=set_dir,
- set_state=set_state, run_dead_script=run_dead_script,
+ set_state=set_state, run_dead_script=run_dead_script, grab_move=grab_move,
  kill_squished=kill_squished, on_ground_hit=on_ground_hit,
  bad_active_update=bad_active_update, bad_collision_solid=bad_collision_solid,
  walk_initialize=walk_initialize, turn_around=turn_around, hits_ahead=hits_ahead,

@@ -54,15 +54,9 @@ spawn {
     }
 }
 
-if os.getenv("TUX_TRACE_CAMERA") {
-    `tg_trace_camera = 1;`
-}
-if os.getenv("TUX_TRACE_OBJS") {
-    `tg_trace_objs = 1;`
-}
-if trace {
-    `tg_trace_out = stdout;`
-}
+set S.trace_opts.on = trace != nil
+set S.trace_opts.camera = os.getenv("TUX_TRACE_CAMERA") != nil
+set S.trace_opts.objs = os.getenv("TUX_TRACE_OBJS") != nil
 spawn {
     if trace {
         loop on :stepped {

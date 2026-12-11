@@ -1,0 +1,1185 @@
+;; The collisions and the physics of SuperTux v0.7.0, in the 32-bit floats
+;; of the original, operation by operation: the collision system
+;; (src/collision/collision_system.cpp), the collisions of rectangles and
+;; triangles (collision.cpp), the tiles that are solid on one side
+;; (src/supertux/tile.cpp), the tilemaps (src/object/tilemap.cpp), the
+;; movement of the objects that stand on others
+;; (collision_movement_manager.cpp), and `Physic` (physic.cpp).
+;;
+;; The sector is the table `sec` of this module, built again at each life:
+;; its objects, in the order in which they enter it, its solid tilemaps,
+;; and the attributes and the data of the tiles. An object is a table:
+;;
+;;   id        its number (0: the player), by which the game knows it
+;;   box, dest its box (`m_bbox`) and where it goes in this step (`m_dest`)
+;;   group     its group of collisions (GROUP.*)
+;;   ph        its physic, if it moves by one (`m_physic_hint`)
+;;   mx, my    its movement in this step (`m_movement`)
+;;   hits      the objects that stand on it (`m_objects_hit_bottom`)
+;;   valid     false once it is removed, until it leaves the sector
+;;
+;; A hit is `[left=, right=, top=, bottom=, crush=, nx=, ny=]`, the sides and
+;; the normal of a slope (`CollisionHit`). The game gives the responses to
+;; the collisions with a table of functions, at each update (`cb`):
+;; `collision(self, other, hit)` gives HIT.ABORT, CONTINUE or FORCE,
+;; `solid(self, hit)` and `tile(self, attributes)` give nothing.
+;;
+;; What the original leaves undefined, or does in an order of its hash
+;; tables, is as in the translation in C that this replaces (the notes of
+;; game/coll.h, in its history).
+
+import math, vector
+
+val R = import "rect.atm"
+
+;; supertux/constants.hpp, collision_system.cpp
+val SHIFT_DELTA = 7.0
+val EPSILON = 0.002
+val MAX_SPEED = 16.0
+val INF = math.huge
+
+pin GROUP = &[DISABLED=0, MOVING_STATIC=1, MOVING=2, MOVING_ONLY_STATIC=3, STATIC=4, TOUCHABLE=5]
+pin HIT = &[ABORT=0, CONTINUE=1, FORCE=2]
+
+;; `Tile` attributes
+val TILE_SOLID, TILE_UNISOLID, TILE_SLOPE, TILE_ICE, TILE_WATER, TILE_HURTS =
+    0x0001, 0x0002, 0x0010, 0x0100, 0x0200, 0x0400
+val TILE_FIRST_INTERESTING = 0x0100
+;; the side from which a unisolid tile is solid
+val UNI_NORTH, UNI_SOUTH, UNI_WEST, UNI_EAST, UNI_MASK = 0, 1, 2, 3, 3
+;; `AATriangle`
+val SOUTHWEST, NORTHEAST, SOUTHEAST, NORTHWEST, DIR_MASK = 0, 1, 2, 3, 3
+val DEFORM_BOTTOM, DEFORM_TOP, DEFORM_LEFT, DEFORM_RIGHT, DEFORM_MASK =
+    0x10, 0x20, 0x30, 0x40, 0x70
+val VERTICAL_FLIP = 2
+
+;; ---------------------------------------------------------------------
+;; The sector
+
+pin sec = [objs=[], maps=[], attrs=[], datas=[], count=0, gmm=[], gravity=10.0]
+
+;; `Sector::Sector`: the attributes and the data of `count` tiles
+func reset (count) {
+    set sec.objs, sec.maps, sec.gmm = [], [], []
+    set sec.attrs, sec.datas, sec.count = [], [], count
+    loop i in count {
+        set sec.attrs@i, sec.datas@i = 0, 0
+    }
+}
+
+;; `Physic::Physic`
+func physic () {
+    [ax=0.0, ay=0.0, vx=0.0, vy=0.0, gravity=true, gmod=1.0]
+}
+;; `Physic::reset`
+func physic_reset (ph) {
+    set ph.ax, ph.ay, ph.vx, ph.vy = 0.0, 0.0, 0.0, 0.0
+    set ph.gravity = true
+}
+;; `Physic::get_movement`: semi-implicit Euler
+func movement_of (ph, dt) {
+    val grav = if ph.gravity => ((sec.gravity * ph.gmod) * 100.0) => 0.0
+    set ph.vx = ph.vx + (ph.ax * dt)
+    set ph.vy = ph.vy + ((ph.ay + grav) * dt)
+    ((ph.vx * dt), (ph.vy * dt))
+}
+
+;; `CollisionObject::CollisionObject`
+func obj (id, group) {
+    [id=id, box=R.sized(0.0, 0.0, 0.0, 0.0), dest=R.sized(0.0, 0.0, 0.0, 0.0),
+     group=group, ph=nil, mx=0.0, my=0.0, unisolid=false, prx=0.0, pry=0.0,
+     hits=[], valid=true]
+}
+
+;; `CollisionSystem::add`, `remove`
+func add (o) {
+    set sec.objs@+ = o
+}
+func remove (o) {
+    loop i,x in sec.objs {
+        if x == o {
+            vector.remove(sec.objs, i)
+            break
+        }
+    }
+    ;; FIXME of the original: "This is a patch"
+    loop _,x in sec.objs {
+        set_erase(x.hits, o)
+    }
+    loop _,m in sec.maps {
+        set_erase(m.hits, o)
+    }
+    ;; the movements of the ground still due to it go (the original keeps
+    ;; them, and writes to the object later)
+    val keep = []
+    loop _,g in sec.gmm {
+        if g.target != o {
+            set keep@+ = g
+        }
+    }
+    set sec.gmm = keep
+}
+
+;; `std::unordered_set`: insert and erase, in the order of insertion
+func set_insert (s, o) {
+    loop _,x in s {
+        if x == o {
+            return nil
+        }
+    }
+    set s@+ = o
+}
+func set_erase (s, o) {
+    loop i,x in s {
+        if x == o {
+            vector.remove(s, i)
+            return nil
+        }
+    }
+}
+
+;; `CollisionObject::set_pos`, `set_width`, `set_size`
+func set_pos (o, x, y) {
+    R.move(o.dest, x - o.box.x, y - o.box.y)
+    set o.box.x, o.box.y = x, y
+}
+func set_width (o, w) {
+    set o.dest.w, o.box.w = w, w
+}
+func set_size (o, w, h) {
+    set o.dest.w, o.dest.h = w, h
+    set o.box.w, o.box.h = w, h
+}
+func set_movement (o, x, y) {
+    set o.mx, o.my = x, y
+}
+
+;; ---------------------------------------------------------------------
+;; The tilemaps
+
+;; `TileMap`, a solid one: its tiles, row by row
+func map (w, h, tiles, ox, oy) {
+    val m = [w=w, h=h, tiles=tiles, ox=ox, oy=oy, mvx=0.0, mvy=0.0, flip=0, hits=[]]
+    set sec.maps@+ = m
+    m
+}
+
+;; The tiles of a tilemap of a level, which has runs: `-5, 0` is five
+;; times the tile 0; `n` tiles in all.
+func runs (t, n) {
+    val v = []
+    var k = 0
+    loop {
+        while (k < #t) && (#v < n)
+        val x = t@k
+        if x < 0 {
+            set k = k + 1
+            loop in -x {
+                while #v < n
+                set v@+ = t@k
+            }
+        } else {
+            set v@+ = x
+        }
+        set k = k + 1
+    }
+    v
+}
+
+;; `TileSet::get`: tile 0 for an id out of the set
+func attrs_of (id) {
+    ifs {
+        sec.count == 0  => 0
+        id >= sec.count => sec.attrs@0
+        else            => sec.attrs@id
+    }
+}
+func data_of (id) {
+    ifs {
+        sec.count == 0  => 0
+        id >= sec.count => sec.datas@0
+        else            => sec.datas@id
+    }
+}
+
+;; `TileMap::get_tile_position`, `get_bbox`, `get_tile_bbox`
+func tile_x (m, x) {
+    m.ox + (x * 32.0)
+}
+func tile_y (m, y) {
+    m.oy + (y * 32.0)
+}
+func tile_box (m, x, y) {
+    R.rect(tile_x(m, x), tile_y(m, y), tile_x(m, x + 1), tile_y(m, y + 1))
+}
+
+;; `TileMap::get_tiles_overlapping`: (left, top, right, bottom)
+func overlapping (m, r) {
+    val x, y = r.x + (-m.ox), r.y + (-m.oy)
+    (math.max(0, math.floor(x / 32)), math.max(0, math.floor(y / 32)),
+     math.min(m.w, math.ceil((x + r.w) / 32)), math.min(m.h, math.ceil((y + r.h) / 32)))
+}
+
+;; `TileMap::get_tile_id`, clamped to the map
+func tile_id (m, x, y) {
+    val cx = math.max(0, math.min(x, m.w - 1))
+    val cy = math.max(0, math.min(y, m.h - 1))
+    m.tiles@((cy * m.w) + cx)
+}
+
+;; `(int) v`: toward zero
+func trunc (v) {
+    if v < 0 => math.ceil(v) => math.floor(v)
+}
+
+;; `TileMap::is_outside_bounds`, `get_tile_id_at`
+func outside (m, px, py) {
+    val x, y = (px - m.ox) / 32.0, (py - m.oy) / 32.0
+    (x < 0) || (x >= (m.w * 1.0)) || (y < 0) || (y >= (m.h * 1.0))
+}
+func tile_id_at (m, px, py) {
+    tile_id(m, trunc((px - m.ox) / 32.0), trunc((py - m.oy) / 32.0))
+}
+
+;; `Sector::get_width`, `get_height`
+func map_box (m) {
+    R.rect(tile_x(m, 0), tile_y(m, 0), tile_x(m, m.w), tile_y(m, m.h))
+}
+func width () {
+    var w = 0.0
+    loop _,m in sec.maps {
+        set w = math.max(w, R.right(map_box(m)))
+    }
+    w
+}
+func height () {
+    var h = 0.0
+    loop _,m in sec.maps {
+        set h = math.max(h, R.bottom(map_box(m)))
+    }
+    h
+}
+
+;; ---------------------------------------------------------------------
+;; The tiles that are solid from one side (`Tile`)
+
+;; `Tile::check_movement_unisolid`: the slopes compute in doubles, as the
+;; original ("note switch to double for no good reason")
+func movement_unisolid (attrs, d, mx, my) {
+    if (attrs & TILE_SLOPE) == 0 {
+        val dir = d & UNI_MASK
+        return ((dir == UNI_NORTH) && (my > -EPSILON)) ||   ;; moving down
+               ((dir == UNI_SOUTH) && (my < EPSILON))  ||   ;; moving up
+               ((dir == UNI_WEST)  && (mx > -EPSILON)) ||   ;; moving right
+               ((dir == UNI_EAST)  && (mx < EPSILON))       ;; moving left
+    }
+    ```:boolean ({
+        double mv_x = (double) a_dbl($mx), mv_y = (double) a_dbl($my);
+        int slope_info = (int) $d.u.i;
+        int r = 0;
+        switch (slope_info & 3) {
+            case 0: mv_x *= (-1.0); break;
+            case 1: mv_y *= (-1.0); break;
+            case 2: break;
+            case 3: mv_x *= (-1.0); mv_y *= (-1.0); break;
+        }
+        if ((mv_x >= 0.0) && (mv_y >= 0.0)) {
+            r = 1;
+        } else if ((mv_x <= 0.0) && (mv_y <= 0.0)) {
+            r = 0;
+        } else {
+            double mv_tan = (-1.0) * mv_y / mv_x;
+            double slope_tan = 1.0;
+            int deform = slope_info & 0x70;
+            if (deform == 0x10 || deform == 0x20) slope_tan = 0.5;
+            else if (deform == 0x30 || deform == 0x40) slope_tan = 2.0;
+            if (mv_x > 0.0) r = (mv_tan <= slope_tan);
+            else if (mv_x < 0.0) r = (mv_tan >= slope_tan);
+        }
+        r;
+    })```
+}
+
+;; `Tile::check_position_unisolid`
+func position_unisolid (attrs, d, ob, tb) {
+    if (attrs & TILE_SLOPE) == 0 {
+        val side = d & UNI_MASK
+        return ((side == UNI_NORTH) && ((R.bottom(ob) - SHIFT_DELTA) <= tb.y))         ||
+               ((side == UNI_SOUTH) && ((ob.y + SHIFT_DELTA)         >= R.bottom(tb))) ||
+               ((side == UNI_WEST)  && ((R.right(ob) - SHIFT_DELTA)  <= tb.x))         ||
+               ((side == UNI_EAST)  && ((ob.x + SHIFT_DELTA)         >= R.right(tb)))
+    }
+
+    ;; the line of the surface of the slope: (x, y) and its gradient m
+    val dir, deform = d & DIR_MASK, d & DEFORM_MASK
+    val swne = (dir == SOUTHWEST) || (dir == NORTHEAST)     ;; the surface goes down to the right
+    var lx, ly, m
+    ifs {
+        (deform == 0) || (deform == DEFORM_TOP) ||
+        ((deform == DEFORM_LEFT) && swne) ||
+        ((deform == DEFORM_RIGHT) && !swne) => {
+            set lx = if swne => tb.x => R.right(tb)
+            set ly = tb.y
+            set m = if swne => 1.0 => -1.0
+        }
+        else => {
+            ;; DEFORM_BOTTOM, and the other side of LEFT and RIGHT
+            set lx = if swne => R.right(tb) => tb.x
+            set ly = R.bottom(tb)
+            set m = if swne => 1.0 => -1.0
+        }
+    }
+
+    ;; the corner of the object that matters, and SHIFT_DELTA by the gradient
+    var dx, dy = SHIFT_DELTA, SHIFT_DELTA
+    var ox, oy
+    match dir {
+        SOUTHWEST => { set dy = dy * -1.0 ; set ox, oy = ob.x, R.bottom(ob) }
+        SOUTHEAST => { set dx, dy = dx * -1.0, dy * -1.0 ; set ox, oy = R.right(ob), R.bottom(ob) }
+        NORTHWEST => { set ox, oy = ob.x, ob.y }
+        NORTHEAST => { set dx = dx * -1.0 ; set ox, oy = R.right(ob), ob.y }
+    }
+    ifs {
+        deform == 0 => {
+            set dx, dy = dx * 0.70710678118654752440, dy * 0.70710678118654752440
+        }
+        (deform == DEFORM_BOTTOM) || (deform == DEFORM_TOP) => {
+            set dx, dy = dx * 0.44721359549995793928, dy * 0.89442719099991587856
+            set m = m * 0.5
+        }
+        else => {
+            set dx, dy = dx * 0.89442719099991587856, dy * 0.44721359549995793928
+            set m = m * 2.0
+        }
+    }
+
+    ;; above the line: the point is not below it
+    val px, py = ox + dx, oy + dy
+    val above = (ly + (m * (px - lx))) >= py
+    if (dir == SOUTHWEST) || (dir == SOUTHEAST) => above => !above
+}
+
+;; `Tile::is_collisionful`, `Tile::is_solid(tile_bbox, position, movement)`
+func collisionful (attrs, d, tb, ob, mx, my) {
+    ((attrs & TILE_UNISOLID) == 0) ||
+        (movement_unisolid(attrs, d, mx, my) && position_unisolid(attrs, d, ob, tb))
+}
+func solid_at (attrs, d, tb, ob, mx, my) {
+    ((attrs & TILE_SOLID) != 0) && collisionful(attrs, d, tb, ob, mx, my)
+}
+
+;; `AATriangle::vertical_flip`
+func vertical_flip (d) {
+    val deform = d & DEFORM_MASK
+    (3 - (d & DIR_MASK)) | ifs {
+        deform == DEFORM_BOTTOM => DEFORM_TOP
+        deform == DEFORM_TOP    => DEFORM_BOTTOM
+        else                    => deform
+    }
+}
+
+;; ---------------------------------------------------------------------
+;; The constraints of a movement (`collision::Constraints`)
+
+func hit () {
+    [left=false, right=false, top=false, bottom=false, crush=false, nx=0.0, ny=0.0]
+}
+func swapped (h) {
+    [left=h.right, right=h.left, top=h.bottom, bottom=h.top, crush=h.crush, nx=h.nx, ny=h.ny]
+}
+func constraints () {
+    [hit=hit(), l=-INF, r=INF, t=-INF, b=INF]
+}
+func has_constraints (c) {
+    (c.l > -INF) || (c.r < INF) || (c.t > -INF) || (c.b < INF)
+}
+func constrain_left (c, v) {
+    set c.l = math.max(c.l, v)
+}
+func constrain_right (c, v) {
+    set c.r = math.min(c.r, v)
+}
+func constrain_top (c, v) {
+    set c.t = math.max(c.t, v)
+}
+func constrain_bottom (c, v) {
+    set c.b = math.min(c.b, v)
+}
+func merge (c, o) {
+    constrain_left(c, o.l)
+    constrain_right(c, o.r)
+    constrain_top(c, o.t)
+    constrain_bottom(c, o.b)
+    set c.hit.left   = c.hit.left   || o.hit.left
+    set c.hit.right  = c.hit.right  || o.hit.right
+    set c.hit.top    = c.hit.top    || o.hit.top
+    set c.hit.bottom = c.hit.bottom || o.hit.bottom
+    set c.hit.crush  = c.hit.crush  || o.hit.crush
+}
+
+;; `collision::set_rectangle_rectangle_constraints`
+func rectangle_rectangle (c, r1, r2) {
+    val itop, ibottom = R.bottom(r1) - r2.y, R.bottom(r2) - r1.y
+    val ileft, iright = R.right(r1) - r2.x, R.right(r2) - r1.x
+    if math.min(itop, ibottom) < math.min(ileft, iright) {
+        if itop < ibottom {
+            constrain_bottom(c, r2.y)
+            set c.hit.bottom = true
+        } else {
+            constrain_top(c, R.bottom(r2))
+            set c.hit.top = true
+        }
+    } else {
+        if ileft < iright {
+            constrain_right(c, r2.x)
+            set c.hit.right = true
+        } else {
+            constrain_left(c, R.right(r2))
+            set c.hit.left = true
+        }
+    }
+}
+
+;; `makePlane`: the normal and the constant of the line from p1 to p2
+func plane (x1, y1, x2, y2) {
+    val nx, ny = y2 - y1, x1 - x2
+    val c = -R.dot(x2, y2, nx, ny)
+    val len = R.length(nx, ny)
+    (nx / len, ny / len, c / len)
+}
+
+;; `collision::rectangle_aatriangle`: gives whether they touch, and whether
+;; the rectangle hits the triangle with its bottom. With an object, its
+;; physic may let it land on the corner of a tile.
+func rectangle_aatriangle (c, rect, tb, d, o) {
+    if !R.overlaps(rect, tb) {
+        return (false, false)
+    }
+    ;; the area of the triangle in its tile (`set_p1`, `set_p2` of a zero
+    ;; rectangle)
+    val ab = match d & DEFORM_MASK {
+        DEFORM_BOTTOM => R.rect(tb.x, tb.y + (tb.h / 2), R.right(tb), R.bottom(tb))
+        DEFORM_TOP    => R.rect(tb.x, tb.y, R.right(tb), tb.y + (tb.h / 2))
+        DEFORM_LEFT   => R.rect(tb.x, tb.y, tb.x + (tb.w / 2), R.bottom(tb))
+        DEFORM_RIGHT  => R.rect(tb.x + (tb.w / 2), tb.y, R.right(tb), R.bottom(tb))
+        else          => R.rect(tb.x, tb.y, R.right(tb), R.bottom(tb))
+    }
+    var east_corner, west_corner = false, false
+    var px, py, nx, ny, nc
+    match d & DIR_MASK {
+        SOUTHWEST => {
+            set px, py = rect.x, R.bottom(rect)
+            set nx, ny, nc = plane(ab.x, ab.y, R.right(ab), R.bottom(ab))
+        }
+        NORTHEAST => {
+            set px, py = R.right(rect), rect.y
+            set nx, ny, nc = plane(R.right(ab), R.bottom(ab), ab.x, ab.y)
+            set west_corner = true
+        }
+        SOUTHEAST => {
+            set px, py = R.right(rect), R.bottom(rect)
+            set nx, ny, nc = plane(ab.x, R.bottom(ab), R.right(ab), ab.y)
+        }
+        NORTHWEST => {
+            set px, py = rect.x, rect.y
+            set nx, ny, nc = plane(R.right(ab), ab.y, ab.x, R.bottom(ab))
+            set east_corner = true
+        }
+    }
+
+    val depth = (-R.dot(nx, ny, px, py)) - nc
+    if depth < 0 {
+        return (false, false)
+    }
+    val outx, outy = nx * (depth + 0.2), ny * (depth + 0.2)
+
+    val RDELTA = 3.0
+    var bottom = false
+    if (px < (ab.x - RDELTA)) || (px > (R.right(ab) + RDELTA)) ||
+       (py < (ab.y - RDELTA)) || (py > (R.bottom(ab) + RDELTA))
+    {
+        ;; "somewhat of a hack?": falling on the corner of a tile lands on
+        ;; the rectangle; the speed is compared in doubles (`> 0.1`)
+        val ph = o && o.ph
+        var falls = false
+        if ph {
+            val vy = ph.vy
+            set falls = `:boolean (double) (float) a_dbl($vy) > 0.1`
+        }
+        if !ph || (!(falls && west_corner && (ab.x >= rect.x)) &&
+                   !(falls && east_corner && (R.right(ab) <= R.right(rect))))
+        {
+            rectangle_rectangle(c, rect, ab)
+        }
+    } else {
+        if outx < 0 {
+            constrain_right(c, R.right(rect) + outx)
+            set c.hit.right = true
+        } else {
+            constrain_left(c, rect.x + outx)
+            set c.hit.left = true
+        }
+        if outy < 0 {
+            constrain_bottom(c, R.bottom(rect) + outy)
+            set c.hit.bottom = true
+            set bottom = true
+        } else {
+            constrain_top(c, rect.y + outy)
+            set c.hit.top = true
+        }
+        set c.hit.nx, c.hit.ny = nx, ny
+    }
+    (true, bottom)
+}
+
+;; `collision::line_intersects_line` (from Striker)
+func lines_intersect (a1, b1, a2, b2, c1, d1, c2, d2) {
+    var num  = ((b2 - b1) * (c2 - c1)) - ((a2 - a1) * (d2 - d1))
+    var den1 = ((d2 - b2) * (c1 - c2)) + ((a2 - c2) * (d1 - d2))
+    var den2 = ((d2 - b2) * (a1 - a2)) + ((a2 - c2) * (b1 - b2))
+    ;; normalize to positive numerator
+    if num < 0 {
+        set num, den1, den2 = -num, -den1, -den2
+    }
+    ;; numerator is zero: parallel or coinciding lines
+    if num == 0 {
+        if ((b1 - b2) * (c1 - a2)) != ((a1 - a2) * (d1 - b2)) {
+            return false
+        }
+        var xa1, xa2, xc1, xc2 = a1, a2, c1, c2
+        if a1 == a2 {
+            set xa1, xa2, xc1, xc2 = b1, b2, d1, d2
+        }
+        if xa1 > xa2 {
+            set xa1, xa2 = xa2, xa1
+        }
+        if xc1 > xc2 {
+            set xc1, xc2 = xc2, xc1
+        }
+        return (xa1 <= xc2) && (xa2 >= xc1)
+    }
+    (den1 >= 0) && (den1 <= num) && (den2 >= 0) && (den2 <= num)
+}
+
+;; `collision::intersects_line`: a side of the rectangle crosses the line
+func intersects_line (r, x1, y1, x2, y2) {
+    val l, t, rr, b = r.x, r.y, R.right(r), R.bottom(r)
+    lines_intersect(l, t, rr, t, x1, y1, x2, y2) ||
+        lines_intersect(rr, t, rr, b, x1, y1, x2, y2) ||
+        lines_intersect(rr, b, l, b, x1, y1, x2, y2) ||
+        lines_intersect(l, b, l, t, x1, y1, x2, y2)
+}
+
+;; ---------------------------------------------------------------------
+;; The movement of the ground (`CollisionGroundMovementManager`)
+
+;; `register_movement`: the first movement of a mover stays
+func register (target, mover, mx, my) {
+    loop _,g in sec.gmm {
+        if (g.target == target) && (g.mover == mover) {
+            return nil
+        }
+    }
+    set sec.gmm@+ = [target=target, mover=mover, mx=mx, my=my]
+}
+
+;; `apply_all_ground_movement`: each target goes up to its highest mover,
+;; the objects before the tilemaps
+func apply_ground () {
+    loop t,g in sec.gmm {
+        val target = g.target
+        val seen = loop i in t {
+            if sec.gmm@i.target == target {
+                break true
+            }
+        }
+        if !seen {
+            var first = true
+            var lx, ly = 0.0, 0.0
+            loop _,is_map in [false, true] {
+                loop i in (t, #sec.gmm) {
+                    val e = sec.gmm@i
+                    if (e.target == target) && ((e.mover.tiles != nil) == is_map) {
+                        if first || (e.my < ly) {
+                            set lx, ly = e.mx, e.my
+                            set first = false
+                        }
+                    }
+                }
+            }
+            if !first {
+                set target.mx, target.my = target.mx + lx, target.my + ly
+            }
+        }
+    }
+    set sec.gmm = []
+}
+
+;; `CollisionObject::propagate_movement`
+func propagate (o, mx, my) {
+    loop _,other in o.hits {
+        if other.group != GROUP.STATIC {
+            register(other, o, mx, my)
+            propagate(other, mx, my)
+        }
+    }
+}
+
+;; `TileMap::update`, its part on the ground: what stands on a tilemap
+;; that moves, and the end, which forgets it
+func map_propagate (m) {
+    loop _,other in m.hits {
+        register(other, m, m.mvx, m.mvy)
+        propagate(other, m.mvx, m.mvy)
+    }
+}
+func maps_clear () {
+    loop _,m in sec.maps {
+        set m.hits = []
+    }
+}
+
+;; `CollisionObject::collision_moving_object_bottom`
+func moving_object_bottom (o, other) {
+    if (o.group == GROUP.STATIC) || (o.group == GROUP.MOVING_STATIC) {
+        set_insert(o.hits, other)
+    }
+}
+
+;; ---------------------------------------------------------------------
+;; The collision system (`CollisionSystem`)
+
+;; `check_collisions`: the constraints of a moving rectangle against
+;; another one, of a tile (no objects) or of an object
+func check_collisions (cb, mx, my, mr, or, mo, oo) {
+    val c = constraints()
+    ;; grown, to find what is adjacent too
+    val g = R.grown(or, EPSILON, EPSILON)
+    if !R.overlaps(mr, g) {
+        return c
+    }
+    ;; (`collides` is true for every object of the game)
+
+    val itop, ibottom = R.bottom(mr) - g.y, R.bottom(g) - mr.y
+    val ileft, iright = R.right(mr) - g.x, R.right(g) - mr.x
+
+    var shiftout = false
+    if !oo || !oo.unisolid {
+        if math.abs(my) > math.abs(mx) {
+            ifs {
+                ileft < SHIFT_DELTA => {
+                    constrain_right(c, g.x)
+                    set shiftout = true
+                }
+                iright < SHIFT_DELTA => {
+                    constrain_left(c, R.right(g))
+                    set shiftout = true
+                }
+            }
+        } else {
+            ;; shiftout bottom/top
+            ifs {
+                itop < SHIFT_DELTA => {
+                    constrain_bottom(c, g.y)
+                    set shiftout = true
+                }
+                ibottom < SHIFT_DELTA => {
+                    constrain_top(c, R.bottom(g))
+                    set shiftout = true
+                }
+            }
+        }
+    }
+
+    if !shiftout {
+        if oo && oo.unisolid {
+            ;; constrain only on a fall on top of the unisolid object
+            if (R.bottom(mr) - my) <= (g.y - (oo.my - 5.0)) {
+                constrain_bottom(c, or.y)
+                set c.hit.bottom = true
+            }
+        } else {
+            if math.min(itop, ibottom) < math.min(ileft, iright) {
+                if itop < ibottom {
+                    constrain_bottom(c, g.y)
+                    set c.hit.bottom = true
+                } else {
+                    constrain_top(c, R.bottom(g))
+                    set c.hit.top = true
+                }
+            } else {
+                if ileft < iright {
+                    constrain_right(c, g.x)
+                    set c.hit.right = true
+                } else {
+                    constrain_left(c, R.right(g))
+                    set c.hit.left = true
+                }
+            }
+        }
+    }
+
+    if oo && mo {
+        val h = c.hit
+        cb.collision(mo, oo, h)
+        if cb.collision(oo, mo, swapped(h)) == HIT.ABORT {
+            return constraints()
+        }
+    }
+    c
+}
+
+;; `CollisionSystem::collision_tilemap`
+func collision_tilemap (cb, c, mx, my, dest, o) {
+    val area = R.rect(dest.x, dest.y, R.right(dest), R.bottom(dest))
+    loop _,m in sec.maps {
+        val l, t, r, b = overlapping(m, area)
+        var hits_bottom = false
+        loop x in (l, r) {
+            loop y in (t, b) {
+                val id = tile_id(m, x, y)
+                val attrs = attrs_of(id)
+                ;; skip the tiles that are not solid
+                if (attrs & TILE_SOLID) != 0 {
+                    val d = data_of(id)
+                    val tb = tile_box(m, x, y)
+                    ;; a unisolid tile: solid by the position and the
+                    ;; movement relative to the tilemap
+                    val solid = ((attrs & TILE_UNISOLID) == 0) ||
+                                solid_at(attrs, d, tb, o.box, mx - m.mvx, my - m.mvy)
+                    if solid {
+                        if (attrs & TILE_SLOPE) != 0 {
+                            val sd = if (m.flip & VERTICAL_FLIP) != 0 => vertical_flip(d) => d
+                            val _, bottom = rectangle_aatriangle(c, dest, tb, sd, o)
+                            set hits_bottom = hits_bottom || bottom
+                        } else {
+                            val nc = check_collisions(cb, mx, my, dest, tb, nil, nil)
+                            set hits_bottom = hits_bottom || nc.hit.bottom
+                            merge(c, nc)
+                        }
+                    }
+                }
+            }
+        }
+        if hits_bottom {
+            set_insert(m.hits, o)       ;; `TileMap::hits_object_bottom`
+        }
+    }
+}
+
+;; `CollisionSystem::collision_tile_attributes`: the attributes of the
+;; tiles that it touches, and the ice just below it
+func tile_attributes (dest, mx, my) {
+    val x1, y1, x2, y2 = dest.x, dest.y, R.right(dest), R.bottom(dest)
+    var result = 0
+    loop _,m in sec.maps {
+        val l, t, r, b = overlapping(m, R.rect(x1, y1, x2, y2))
+        ;; for ice (only), a little fudge for the tiles that Tux stands on
+        val _, _, _, bi = overlapping(m, R.rect(x1, y1, x2, y2 + SHIFT_DELTA))
+        loop x in (l, r) {
+            loop y in (t, math.max(b, bi)) {
+                val id = tile_id(m, x, y)
+                val attrs = attrs_of(id)
+                if collisionful(attrs, data_of(id), tile_box(m, x, y), dest, mx, my) {
+                    set result = result | (if y < b => attrs => (attrs & TILE_ICE))
+                }
+            }
+        }
+    }
+    result
+}
+
+;; `CollisionSystem::get_hit_normal`: the hit and the normal of two
+;; objects that overlap
+func hit_normal (o1, o2, h) {
+    val r1, r2 = o1.dest, o2.dest
+    val itop, ibottom = R.bottom(r1) - r2.y, R.bottom(r2) - r1.y
+    val ileft, iright = R.right(r1) - r2.x, R.right(r2) - r1.x
+    val vert, horiz = math.min(itop, ibottom), math.min(ileft, iright)
+    ;; the movement only on a top collision with a unisolid object
+    if (o1.unisolid && ((R.bottom(r2) - o2.my) > r1.y)) ||
+       (o2.unisolid && ((R.bottom(r1) - o1.my) > r2.y))
+    {
+        return (0.0, 0.0)
+    }
+    if vert < horiz {
+        if itop < ibottom {
+            set h.bottom = true
+            (0.0, vert)
+        } else {
+            set h.top = true
+            (0.0, -vert)
+        }
+    } else {
+        if ileft < iright {
+            set h.right = true
+            (horiz, 0.0)
+        } else {
+            set h.left = true
+            (-horiz, 0.0)
+        }
+    }
+}
+
+;; `CollisionSystem::collision_object`
+func collision_object (cb, o1, o2) {
+    ;; two moving statics: their callbacks were called already
+    if (o1.group == GROUP.MOVING_STATIC) && (o2.group == GROUP.MOVING_STATIC) {
+        return nil
+    }
+    if R.overlaps(o1.dest, o2.dest) {
+        val h = hit()
+        val nx, ny = hit_normal(o1, o2, h)
+        val r1 = cb.collision(o1, o2, h)
+        val r2 = cb.collision(o2, o1, swapped(h))
+        ifs {
+            (r1 == HIT.CONTINUE) && (r2 == HIT.CONTINUE) => {
+                val f = 0.5 + EPSILON
+                val sx, sy = nx * f, ny * f
+                R.move(o1.dest, -sx, -sy)
+                R.move(o2.dest, sx, sy)
+            }
+            (r1 == HIT.CONTINUE) && (r2 == HIT.FORCE) => {
+                val f = 1 + EPSILON
+                R.move(o1.dest, -(nx * f), -(ny * f))
+            }
+            (r1 == HIT.FORCE) && (r2 == HIT.CONTINUE) => {
+                val f = 1 + EPSILON
+                R.move(o2.dest, nx * f, ny * f)
+            }
+        }
+    }
+}
+
+;; `CollisionSystem::collision_static`: the tilemaps and the static objects
+func collision_static (cb, c, mx, my, dest, o) {
+    collision_tilemap(cb, c, mx, my, dest, o)
+    loop _,so in sec.objs {
+        if ((so.group == GROUP.STATIC) || (so.group == GROUP.MOVING_STATIC)) &&
+           so.valid && (so != o)
+        {
+            val nc = check_collisions(cb, mx, my, dest, so.dest, o, so)
+            ifs {
+                nc.hit.bottom => moving_object_bottom(so, o)
+                nc.hit.top    => moving_object_bottom(o, so)
+            }
+            merge(c, nc)
+        }
+    }
+}
+
+;; `CollisionSystem::collision_static_constrains`
+func collision_static_constrains (cb, o) {
+    val mx, my = o.mx, o.my
+    val dest = o.dest
+    var prx, pry = 0.0, 0.0
+
+    ;; the vertical movement first
+    var c = constraints()
+    loop in 2 {
+        collision_static(cb, c, 0.0, my, dest, o)
+        while has_constraints(c)
+        ifs {
+            c.b < INF => {
+                val ch = c.b - c.t
+                if ch < o.box.h {
+                    ;; crushed, maybe: seen again later
+                    set pry = pry + (o.box.h - ch)
+                    set o.pry = pry
+                } else {
+                    R.set_bottom(dest, c.b - EPSILON)
+                    R.set_top(dest, R.bottom(dest) - o.box.h)
+                }
+            }
+            c.t > -INF => {
+                R.set_top(dest, c.t + EPSILON)
+                R.set_bottom(dest, dest.y + o.box.h)
+            }
+        }
+    }
+    if has_constraints(c) && (c.hit.top || c.hit.bottom) {
+        set c.hit.left, c.hit.right = false, false
+        cb.solid(o, c.hit)
+    }
+
+    ;; then the horizontal one
+    set c = constraints()
+    loop in 2 {
+        collision_static(cb, c, mx, my, dest, o)
+        while has_constraints(c)
+        val w = c.r - c.l
+        ifs {
+            w < INF => {
+                if (w + SHIFT_DELTA) < o.box.w {
+                    ;; crushed, maybe: seen again later
+                    set prx = prx + (o.box.w - w)
+                    set o.prx = prx
+                } else {
+                    val xmid = 0.5 * (c.l + c.r)
+                    R.set_left(dest, xmid - (o.box.w / 2))
+                    R.set_right(dest, xmid + (o.box.w / 2))
+                }
+            }
+            c.r < INF => {
+                R.set_right(dest, c.r - EPSILON)
+                R.set_left(dest, R.right(dest) - o.box.w)
+            }
+            c.l > -INF => {
+                R.set_left(dest, c.l + EPSILON)
+                R.set_right(dest, dest.x + o.box.w)
+            }
+        }
+    }
+    if has_constraints(c) &&
+       (c.hit.left || c.hit.right || c.hit.top || c.hit.bottom || c.hit.crush)
+    {
+        cb.solid(o, c.hit)
+    }
+
+    ;; not crushed vertically?
+    if pry > 0 {
+        set c = constraints()
+        collision_static(cb, c, mx, my, dest, o)
+        if (c.b < INF) && (((c.b - c.t) + SHIFT_DELTA) < o.box.h) {
+            val h = hit()
+            set h.top, h.bottom, h.crush = true, true, pry > 16
+            cb.solid(o, h)
+        }
+    }
+    ;; not crushed horizontally?
+    if prx > 0 {
+        set c = constraints()
+        collision_static(cb, c, mx, my, dest, o)
+        if (c.r < INF) && (((c.r - c.l) + SHIFT_DELTA) < o.box.w) {
+            val h = hit()
+            set h.top, h.bottom, h.left, h.right, h.crush = true, true, true, true, prx > 16
+            cb.solid(o, h)
+        }
+    }
+}
+
+;; the groups that move
+func moves (o) {
+    (o.group == GROUP.MOVING) || (o.group == GROUP.MOVING_STATIC) ||
+        (o.group == GROUP.MOVING_ONLY_STATIC)
+}
+func moves_freely (o) {
+    (o.group == GROUP.MOVING) || (o.group == GROUP.MOVING_STATIC)
+}
+
+;; `CollisionSystem::update`
+func update (cb) {
+    apply_ground()
+
+    ;; where the objects go, not faster than MAX_SPEED
+    loop _,o in sec.objs {
+        if R.length(o.mx, o.my) > MAX_SPEED {
+            val inv = 1.0 / math.sqrt(R.dot(o.mx, o.my, o.mx, o.my))     ;; `normalize`
+            set o.mx, o.my = (o.mx * inv) * MAX_SPEED, (o.my * inv) * MAX_SPEED
+        }
+        set o.dest = R.moved(o.box, o.mx, o.my)
+        set o.prx, o.pry = 0.0, 0.0
+        set o.hits = []
+    }
+
+    ;; 1: the moving ones against the statics and the tilemaps
+    loop _,o in sec.objs {
+        if moves(o) && o.valid {
+            collision_static_constrains(cb, o)
+        }
+    }
+
+    ;; 2: the moving ones against the attributes of the tiles
+    loop _,o in sec.objs {
+        if moves(o) && o.valid {
+            val attrs = tile_attributes(o.dest, o.mx, o.my)
+            if attrs >= TILE_FIRST_INTERESTING {
+                cb.tile(o, attrs)
+            }
+        }
+    }
+
+    ;; 2.5: the moving ones against the touchable ones
+    loop _,o in sec.objs {
+        if moves_freely(o) && o.valid {
+            loop _,o2 in sec.objs {
+                if (o2.group == GROUP.TOUCHABLE) && o2.valid && R.overlaps(o.dest, o2.dest) {
+                    val h = hit()
+                    hit_normal(o, o2, h)
+                    cb.collision(o, o2, h)
+                    cb.collision(o2, o, h)
+                }
+            }
+        }
+    }
+
+    ;; 3: the moving ones against each other
+    loop i,o in sec.objs {
+        if o.valid && moves_freely(o) {
+            loop j in (i + 1, #sec.objs) {
+                val o2 = sec.objs@j
+                if moves_freely(o2) && o2.valid {
+                    collision_object(cb, o, o2)
+                }
+            }
+        }
+    }
+
+    ;; they move
+    loop _,o in sec.objs {
+        set o.box = o.dest
+        set o.dest = R.copy(o.dest)
+        set o.mx, o.my = 0.0, 0.0
+    }
+}
+
+;; ---------------------------------------------------------------------
+;; What the others ask of the sector
+
+;; `is_free_of_tiles`
+func free_of_tiles (r, ignore_unisolid, tiletype) {
+    loop _,m in sec.maps {
+        val l, t, rr, b = overlapping(m, r)
+        loop x in (l, rr) {
+            loop y in (t, b) {
+                val id = tile_id(m, x, y)
+                val attrs = attrs_of(id)
+                if ((attrs & tiletype) != 0) && !(((attrs & TILE_UNISOLID) != 0) && ignore_unisolid) {
+                    var touches = true
+                    if (attrs & TILE_SLOPE) != 0 {
+                        val t2, _ = rectangle_aatriangle(constraints(), r, tile_box(m, x, y), data_of(id), nil)
+                        set touches = t2
+                    }
+                    if touches {
+                        return false    ;; a solid tile that overlaps it
+                    }
+                }
+            }
+        }
+    }
+    true
+}
+
+;; `is_free_of_statics`
+func free_of_statics (r, ignore, ignore_unisolid, tiletype) {
+    if !free_of_tiles(r, ignore_unisolid, tiletype) {
+        return false
+    }
+    loop _,o in sec.objs {
+        if (o != ignore) && o.valid && (o.group == GROUP.STATIC) && R.overlaps(r, o.box) {
+            return false
+        }
+    }
+    true
+}
+
+;; `is_free_of_movingstatics`
+func free_of_movingstatics (r, ignore, ignore_unisolid) {
+    if !free_of_tiles(r, ignore_unisolid, TILE_SOLID) {
+        return false
+    }
+    loop _,o in sec.objs {
+        if (o != ignore) && o.valid && !(o.unisolid && ignore_unisolid) &&
+           ((o.group == GROUP.MOVING) || (o.group == GROUP.MOVING_STATIC) || (o.group == GROUP.STATIC)) &&
+           R.overlaps(r, o.box)
+        {
+            return false
+        }
+    }
+    true
+}
+
+;; `get_first_line_intersection`: the first tile or object on the line,
+;; as `[box=, tile=]` (the id of the tile) or `[box=, obj=]`, or nil.
+;; `ignore` is :tiles, :objects or nil.
+func first_intersection (x1, y1, x2, y2, ignore, ignore_obj) {
+    var tile = nil
+    if ignore != :tiles {
+        ;; no tile in the way?
+        val left, up = x1 > x2, y1 > y2
+        val sx, sy = if left => -16.0 => 16.0, if up => -16.0 => 16.0
+        var tx = x1
+        set tile = loop {
+            while if left => (tx >= x2) => (tx <= x2)
+            var ty = y1
+            val found = loop {
+                while if up => (ty >= y2) => (ty <= y2)
+                val f = loop _,m in sec.maps {
+                    if !outside(m, tx, ty) {
+                        val id = tile_id_at(m, tx, ty)
+                        ;; FIXME of the original: check collision with slope tiles
+                        if (attrs_of(id) & TILE_SOLID) != 0 {
+                            ;; (the original does not subtract the offset of the map here)
+                            break [tile=id, box=tile_box(m, trunc(tx / 32.0), trunc(ty / 32.0))]
+                        }
+                    }
+                }
+                if f {
+                    break f
+                }
+                set ty = ty + sy
+            }
+            if found {
+                break found
+            }
+            set tx = tx + sx
+        }
+    }
+    if ignore == :objects {
+        return tile
+    }
+
+    ;; no object in the way?
+    val ob = loop _,o in sec.objs {
+        if (o != ignore_obj) && o.valid &&
+           ((o.group == GROUP.MOVING) || (o.group == GROUP.MOVING_STATIC) || (o.group == GROUP.STATIC)) &&
+           intersects_line(o.box, x1, y1, x2, y2)
+        {
+            break [obj=o, box=o.box]
+        }
+    }
+    if ignore == :tiles {
+        return ob
+    }
+    ifs {
+        tile && ob => {
+            val td = R.length(R.middle_x(tile.box) - x1, R.middle_y(tile.box) - y1)
+            val od = R.length(R.middle_x(ob.box) - x1, R.middle_y(ob.box) - y1)
+            if td < od => tile => ob
+        }
+        else => tile || ob
+    }
+}
+
+;; `free_line_of_sight`
+func free_line_of_sight (x1, y1, x2, y2, ignore_objects, ignore_obj) {
+    first_intersection(x1, y1, x2, y2, if ignore_objects => :objects => nil, ignore_obj) == nil
+}
+
+;; `get_nearby_objects`: by the distance of the middle of each box
+;; (`Rectf::distance`, through its edges)
+func nearby (cx, cy, max) {
+    val ret = []
+    loop _,o in sec.objs {
+        val b = o.box
+        val mx = b.x + ((R.right(b) - b.x) / 2.0)
+        val my = b.y + ((R.bottom(b) - b.y) / 2.0)
+        if R.length(cx - mx, cy - my) <= max {
+            set ret@+ = o
+        }
+    }
+    ret
+}
+
+[sec=sec, GROUP=GROUP, HIT=HIT, EPSILON=EPSILON, SHIFT_DELTA=SHIFT_DELTA,
+ TILE_SOLID=TILE_SOLID, TILE_UNISOLID=TILE_UNISOLID, TILE_SLOPE=TILE_SLOPE, TILE_ICE=TILE_ICE,
+ TILE_WATER=TILE_WATER, TILE_HURTS=TILE_HURTS, DIR_MASK=DIR_MASK,
+ SOUTHWEST=SOUTHWEST, NORTHEAST=NORTHEAST, SOUTHEAST=SOUTHEAST, NORTHWEST=NORTHWEST,
+ reset=reset, physic=physic, physic_reset=physic_reset, movement_of=movement_of,
+ obj=obj, add=add, remove=remove, set_pos=set_pos, set_width=set_width, set_size=set_size,
+ set_movement=set_movement, map=map, runs=runs, attrs_of=attrs_of, data_of=data_of, tile_box=tile_box,
+ tile_x=tile_x, tile_y=tile_y, width=width, height=height, map_propagate=map_propagate,
+ maps_clear=maps_clear, update=update, hit=hit,
+ free_of_tiles=free_of_tiles, free_of_statics=free_of_statics,
+ free_of_movingstatics=free_of_movingstatics, first_intersection=first_intersection,
+ free_line_of_sight=free_line_of_sight, nearby=nearby]

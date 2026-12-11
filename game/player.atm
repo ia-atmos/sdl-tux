@@ -1,14 +1,11 @@
 ;; The player (`Player` of SuperTux v0.7.0, src/object/player.cpp), in the
 ;; 32-bit floats of the original, operation by operation, as the C
-;; translation that it replaces (game/player.h): the line `L384` of a
-;; comment is a line of player.cpp.
+;; translation that it replaced (game/player.h, in the history): the line
+;; `L384` of a comment is a line of player.cpp.
 ;;
-;; Its state is the table `p`. What the collision system needs of it stays
-;; in C until that system is in Atmos too: its object of the collisions
-;; (`tg_tux.col`, `m_col`) and its physic (`tg_tux.physic`, `m_physic`),
-;; which the functions below read and write. A few flags that C still reads
-;; (the blocks, whether the player is alive) are copied to `tg_tux` by
-;; `mirror`, at the end of each function that the others call.
+;; Its state is the table `p`, with its object of the collisions and its
+;; physic (game/coll.atm), `p.o`, of id 0. The objects that it grabs and
+;; climbs are objects of the collisions too.
 ;;
 ;; What the original does outside the class goes to the session as the
 ;; event `:player` (the triggers, the sequences, the objects that it
@@ -16,13 +13,9 @@
 ;; the angle of its sprite, and whether an animation is done); with no one
 ;; to take them, they do nothing, as the null hooks of the translation in C.
 ;;
-;; Not done, as in the C translation (see game/player.h): multiplayer, the
+;; Not done, as in the C translation: multiplayer, the
 ;; tag of the player, the bubbles, the item pocket, the keys, the bullets,
 ;; the sounds, the music.
-
-```:prelude.c
-static TxVec tp_mv;     /* the result of a movement, read in two parts */
-```
 
 import math, string, to
 
@@ -30,6 +23,7 @@ val R = import "rect.atm"
 val SP = import "sprites.atm"
 val K = import "controller.atm"
 val C = import "camera.atm"
+val CO = import "coll.atm"
 val CONTROL = K.CONTROL
 
 ;; ---------------------------------------------------------------------
@@ -131,124 +125,100 @@ func pressed (k) {
 }
 
 ;; ---------------------------------------------------------------------
-;; The physic and the object of the collisions, in C for now
+;; The physic and the object of the collisions (`m_physic`, `m_col`): `p.o`
 
 func vx () {
-    `:number tg_tux.physic.vx`
+    p.o.ph.vx
 }
 func vy () {
-    `:number tg_tux.physic.vy`
+    p.o.ph.vy
 }
 func ay () {
-    `:number tg_tux.physic.ay`
+    p.o.ph.ay
 }
 func set_vx (v) {
-    `tg_tux.physic.vx = (float) a_dbl($v);`
+    set p.o.ph.vx = v * 1.0
 }
 func set_vy (v) {
-    `tg_tux.physic.vy = (float) a_dbl($v);`
+    set p.o.ph.vy = v * 1.0
 }
 func set_v (x, y) {
-    `tg_tux.physic.vx = (float) a_dbl($x); tg_tux.physic.vy = (float) a_dbl($y);`
+    set p.o.ph.vx, p.o.ph.vy = x * 1.0, y * 1.0
 }
 func set_ax (v) {
-    `tg_tux.physic.ax = (float) a_dbl($v);`
+    set p.o.ph.ax = v * 1.0
 }
 func set_ay (v) {
-    `tg_tux.physic.ay = (float) a_dbl($v);`
+    set p.o.ph.ay = v * 1.0
 }
 func set_a (x, y) {
-    `tg_tux.physic.ax = (float) a_dbl($x); tg_tux.physic.ay = (float) a_dbl($y);`
+    set p.o.ph.ax, p.o.ph.ay = x * 1.0, y * 1.0
 }
 func gravity_modifier (m) {
-    `tg_tux.physic.gravity_modifier = (float) a_dbl($m);`
+    set p.o.ph.gmod = m * 1.0
 }
 func enable_gravity (enabled) {
-    `tg_tux.physic.gravity_enabled_flag = a_truthy($enabled);`
+    set p.o.ph.gravity = enabled
 }
 ;; `Physic::reset`
 func physic_reset () {
-    `tx_physic_reset(&tg_tux.physic);`
+    CO.physic_reset(p.o.ph)
 }
 ;; `Physic::get_movement`: it integrates the velocity
 func get_movement (dt) {
-    `tp_mv = tx_physic_get_movement(&tg_tux.physic, tg_sec.gravity, (float) a_dbl($dt));`
-    (`:number tp_mv.x`, `:number tp_mv.y`)
+    CO.movement_of(p.o.ph, dt)
 }
 func speed () {
     R.length(vx(), vy())
 }
 
-;; the box of the player (`m_col.m_bbox`), as a rectangle of Atmos
+;; the box of the player (`m_col.m_bbox`), and of another object
 func bbox () {
-    R.sized(`:number tg_tux.col.bbox.x1`, `:number tg_tux.col.bbox.y1`,
-            `:number tg_tux.col.bbox.w`, `:number tg_tux.col.bbox.h`)
+    R.copy(p.o.box)
 }
-;; the box of another object
-func obj_bbox (id) {
-    R.sized(`:number tg_objs[$id.u.i-1]->bbox.x1`, `:number tg_objs[$id.u.i-1]->bbox.y1`,
-            `:number tg_objs[$id.u.i-1]->bbox.w`, `:number tg_objs[$id.u.i-1]->bbox.h`)
+func obj_bbox (o) {
+    R.copy(o.box)
 }
 func set_pos_col (x, y) {
-    `tx_obj_set_pos(&tg_tux.col, tx_vec((float) a_dbl($x), (float) a_dbl($y)));`
+    CO.set_pos(p.o, x * 1.0, y * 1.0)
 }
 func set_size (w, h) {
-    `tx_obj_set_size(&tg_tux.col, (float) a_dbl($w), (float) a_dbl($h));`
+    CO.set_size(p.o, w * 1.0, h * 1.0)
 }
 func set_width (w) {
-    `tx_obj_set_width(&tg_tux.col, (float) a_dbl($w));`
+    CO.set_width(p.o, w * 1.0)
 }
 func set_group (g) {
-    `tg_tux.col.group = (int) $g.u.i;`
+    set p.o.group = g
 }
 func set_movement (x, y) {
-    `tx_obj_set_movement(&tg_tux.col, tx_vec((float) a_dbl($x), (float) a_dbl($y)));`
+    CO.set_movement(p.o, x, y)
 }
 func movement () {
-    (`:number tg_tux.col.movement.x`, `:number tg_tux.col.movement.y`)
+    (p.o.mx, p.o.my)
 }
 
 ;; `Sector::get_width`, `get_height`
 func sector_width () {
-    `:number tx__sector_get_width(&tg_sec)`
+    CO.width()
 }
 func sector_height () {
-    `:number tx__sector_get_height(&tg_sec)`
+    CO.height()
 }
 
 ;; `is_free_of_tiles`, `is_free_of_statics`, `is_free_of_movingstatics`:
-;; `ignore` is nothing (nil), the player (`:self`), or the id of an object
+;; `ignore` is nothing (nil), the player (`:self`), or an object
 func ignored (ignore) {
-    ifs {
-        ignore == nil   => 0
-        ignore == :self => -1
-        else            => ignore
-    }
+    if ignore == :self => p.o => ignore
 }
 func free_of_tiles (r, unisolid, tiles) {
-    val x, y, w, h = r.x, r.y, r.w, r.h
-    ```:boolean ({
-        TxRect rr = { (float) a_dbl($x), (float) a_dbl($y), (float) a_dbl($w), (float) a_dbl($h) };
-        tx_is_free_of_tiles(&tg_sec, &rr, a_truthy($unisolid), (uint32_t) $tiles.u.i);
-    })```
+    CO.free_of_tiles(r, unisolid, tiles)
 }
 func free_of_statics (r, ignore, unisolid, tiles) {
-    val x, y, w, h, ig = r.x, r.y, r.w, r.h, ignored(ignore)
-    ```:boolean ({
-        TxRect rr = { (float) a_dbl($x), (float) a_dbl($y), (float) a_dbl($w), (float) a_dbl($h) };
-        int ig = (int) $ig.u.i;
-        const TxObj* io = (ig == 0) ? NULL : (ig < 0) ? &tg_tux.col : tg_objs[ig-1];
-        tx_is_free_of_statics(&tg_sec, &rr, io, a_truthy($unisolid), (uint32_t) $tiles.u.i);
-    })```
+    CO.free_of_statics(r, ignored(ignore), unisolid, tiles)
 }
 func free_of_movingstatics (r, ignore) {
-    val x, y, w, h, ig = r.x, r.y, r.w, r.h, ignored(ignore)
-    ```:boolean ({
-        TxRect rr = { (float) a_dbl($x), (float) a_dbl($y), (float) a_dbl($w), (float) a_dbl($h) };
-        int ig = (int) $ig.u.i;
-        const TxObj* io = (ig == 0) ? NULL : (ig < 0) ? &tg_tux.col : tg_objs[ig-1];
-        tx_is_free_of_movingstatics(&tg_sec, &rr, io, true);
-    })```
+    CO.free_of_movingstatics(r, ignored(ignore), true)
 }
 
 ;; `graphicsRandom.rand(lo, hi)`, `randf(lo, hi)`
@@ -259,13 +229,16 @@ func rand_f (lo, hi) {
     `:number tr_randf(&tg_grand, (float) a_dbl($lo), (float) a_dbl($hi))`
 }
 
-;; `Sector::add<Particles>`: the random numbers that they draw
+;; `Sector::add<Particles>`: the random numbers that its 3 particles draw
 func add_particles (x, y, min_angle, max_angle, min_v, max_v) {
-    ```
-    tg_on_particles(NULL, tx_vec((float) a_dbl($x), (float) a_dbl($y)),
-        (int) $min_angle.u.i, (int) $max_angle.u.i, (float) a_dbl($min_v), (float) a_dbl($max_v),
-        tx_vec(0, 300), 3, .4f, .4f, .4f, 3, .8f, 50+1);
-    ```
+    loop in 3 {
+        if min_v != max_v {
+            rand_f(min_v, max_v)
+        }
+        if min_angle != max_angle {
+            rand_f(min_angle * 1.0, max_angle * 1.0)
+        }
+    }
 }
 
 ;; the sprite (the hooks of the C translation)
@@ -287,6 +260,10 @@ func sprite_set_action (name, loops) {
 ;; `Player::Player` (L160), for a life that starts
 
 func init (bonus) {
+    ;; the object of the collisions, out of the sector (`m_col`)
+    set p.o = CO.obj(0, GROUP.MOVING)
+    set p.o.ph, p.o.kind = CO.physic(), KIND.PLAYER
+    set CO.sec.player = p.o
     if sprite.enabled {
         sprite.init()
     }
@@ -678,7 +655,7 @@ func handle_horizontal_input () {
         set ax_ = ax_ * ICE_ACCELERATION_MULTIPLIER
     }
     ;; `get_collision_object()->get_pressure() != Vector(0.0f, 0.0f)`
-    if `:boolean tg_tux.col.pressure.x != 0.0f || tg_tux.col.pressure.y != 0.0f` {
+    if (p.o.prx != 0) || (p.o.pry != 0) {
         set x, y, ax_, ay_ = 0.0, 0.0, 0.0, 0.0
     }
     set_v(x, y)
@@ -991,8 +968,7 @@ func handle_input () {
             }
         }
         if free_of_tiles(dest, true, TILE_SOLID) && free_of_statics(dest, g, true, TILE_SOLID) {
-            val dx, dy = dest.x, dest.y
-            `tx_obj_set_pos(tg_objs[$g.u.i-1], tx_vec((float) a_dbl($dx), (float) a_dbl($dy)));`
+            CO.set_pos(g, dest.x, dest.y)
             ungrab(g, ifs {
                 hold(CONTROL.UP)   => :up
                 hold(CONTROL.DOWN) => :down
@@ -1028,11 +1004,11 @@ func handle_input () {
 }
 
 ;; the session: the grabbed object at `x`, `y`, and let go toward `d`
-func grab (id, x, y) {
-    emit @:global :player [:grab, id, x, y, p.dir]
+func grab (o, x, y) {
+    emit @:global :player [:grab, o.id, x, y, p.dir]
 }
-func ungrab (id, d) {
-    emit @:global :player [:ungrab, id, d]
+func ungrab (o, d) {
+    emit @:global :player [:ungrab, o.id, d]
 }
 
 ;; `Player::position_grabbed_object` (L1803)
@@ -1058,13 +1034,22 @@ func position_grabbed_object (teleport) {
         set y = box.y + (math.sin(p.swimming_angle) * 32.0)
     }
     if teleport {
-        `tx_obj_set_pos(tg_objs[$g.u.i-1], tx_vec((float) a_dbl($x), (float) a_dbl($y)));`
+        CO.set_pos(g, x * 1.0, y * 1.0)
     }
     grab(g, x, y)
 }
 
-;; `Player::try_grab` (L1835): the first object of the sector that can be
-;; grabbed there (game/tux.h, `tg_find_portable`)
+;; The first object of the sector that can be grabbed at `x`, `y` (a
+;; `Portable`).
+func portable_at (x, y) {
+    loop _,o in CO.sec.objs {
+        if o.portable && o.valid && (o.group != GROUP.DISABLED) && R.contains(o.box, x, y) {
+            break o
+        }
+    }
+}
+
+;; `Player::try_grab` (L1835)
 func try_grab () {
     if hold(CONTROL.ACTION) && !p.grabbed && (p.duck == p.crawl) && !p.released_object {
         val box = bbox()
@@ -1076,15 +1061,12 @@ func try_grab () {
             set x = (box.x + 16.0) + (math.cos(p.swimming_angle) * 48.0)
             set y = (box.y + 16.0) + (math.sin(p.swimming_angle) * 48.0)
         }
-        val id = ```:number ({
-            TxObj* o = tg_find_portable(tx_vec((float) a_dbl($x), (float) a_dbl($y)));
-            o ? o->id : 0;
-        })```
-        if id > 0 {
+        val o = portable_at(x, y)
+        if o {
             if p.climbing {
                 stop_climbing()
             }
-            set p.grabbed = id
+            set p.grabbed = o
             position_grabbed_object(false)
             return true
         }
@@ -1157,7 +1139,6 @@ func set_bonus (bonus, animate) {
         }
     }
     set p.bonus = bonus
-    mirror()
     true
 }
 
@@ -1269,7 +1250,7 @@ func collision (kind, other, group, bits, nx, ny) {
     if group == GROUP.TOUCHABLE {
         if (kind == KIND.TRIGGER) && !p.deactivated {
             if pressed(CONTROL.UP) {
-                emit @:global :player [:trigger, other, `:number TX_EVENT_ACTIVATE`]
+                emit @:global :player [:trigger, other, 1]     ;; `EventType::ACTIVATE`
             }
         }
         return HIT.FORCE
@@ -1366,7 +1347,6 @@ func kill (completely) {
         set_group(GROUP.DISABLED)
         ;; (no players alive, no checkpoint: no falling coins, no fade)
     }
-    mirror()
 }
 
 ;; `Player::set_pos` (L2612)
@@ -1591,7 +1571,6 @@ func ungrab_object () {
     }
     ungrab(p.grabbed, p.dir)
     set p.grabbed = nil
-    mirror()
 }
 
 ;; `Player::stop_rolling` (L3125)
@@ -1605,7 +1584,7 @@ func stop_rolling (violent) {
     }
     if violent {
         ;; the rocks: graphicsRandom draws the vertical speed first, as the
-        ;; arguments of the official build (see game/player.h)
+        ;; arguments of the official build
         loop in 5 {
             rand_f(-200.0, -150.0)
             rand_f(-100.0, 100.0)
@@ -1948,27 +1927,10 @@ func update (dt) {
 
     set p.ice_this_frame = false
     set p.on_ground_flag = false
-    mirror()
 }
 
 ;; ---------------------------------------------------------------------
-;; For the C and the trace
-
-;; What C still reads of the player (game/tux.h: the blocks, whether it is
-;; alive, the end of the level), after each function that the others call.
-func mirror () {
-    val dying, dead, bonus, stone, sliding = p.dying, p.dead, p.bonus, p.stone, p.sliding
-    val swimming, swimboosting, water_jump, buttjump = p.swimming, p.swimboosting, p.water_jump, p.does_buttjump
-    val grabbed = p.grabbed || 0
-    ```
-    tg_tux.dying = a_truthy($dying); tg_tux.dead = a_truthy($dead);
-    tg_tux.bonus = (int) $bonus.u.i; tg_tux.stone = a_truthy($stone);
-    tg_tux.sliding = a_truthy($sliding); tg_tux.swimming = a_truthy($swimming);
-    tg_tux.swimboosting = a_truthy($swimboosting); tg_tux.water_jump = a_truthy($water_jump);
-    tg_tux.does_buttjump = a_truthy($buttjump);
-    tg_tux.grabbed_object = ((int) $grabbed.u.i > 0) ? tg_objs[(int) $grabbed.u.i - 1] : NULL;
-    ```
-}
+;; For the trace
 
 ;; The line `P` of the trace (tools/bench/README.md)
 func trace_line (tick, coins) {
@@ -1990,7 +1952,7 @@ func flag (b) {
 }
 
 [p=p, ctl=ctl, sprite=sprite, BONUS=BONUS, CONTROL=CONTROL,
- init=init, update=update, mirror=mirror, trace_line=trace_line,
+ init=init, update=update, trace_line=trace_line,
  collision_solid=handle_collision_logic, collision_tile=collision_tile, collision=collision,
  is_big=is_big, is_alive=is_alive, is_invincible=is_invincible, vx=vx, vy=vy, bbox=bbox,
  set_v=set_v, set_vx=set_vx, add_velocity=add_velocity, set_pos=set_pos, set_pos_reset=set_pos_reset,

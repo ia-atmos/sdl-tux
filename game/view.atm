@@ -22,6 +22,8 @@ val data       = (import "data.atm").data
 val map_offset = (import "object.atm").map_offset
 val BADGUYS    = (import "badguy.atm").BADGUYS
 val TD         = import "tuxdraw.atm"
+val O          = import "object.atm"
+val CO         = import "coll.atm"
 
 pin view = [
     assets = os.getenv("TUX_ASSETS") || "../official/supertux/data",
@@ -205,7 +207,8 @@ func view.build (sec, strf, ntiles) {
                         set foremost = if alpha < 1 => z - 1 => z + 1
                     }
                     if o.solid {
-                        `td_map(tg_sec.maps[$solid.u.i]->tiles, 0, $w.u.i, $h.u.i, (int) a_dbl($z), 1, 1, (float) a_dbl($alpha), (float) a_dbl($r), (float) a_dbl($g), (float) a_dbl($b), (float) a_dbl($a));`
+                        val tiles = CO.sec.maps@solid.tiles
+                        `td_map(tg_tiles($tiles, $w.u.i * $h.u.i), 1, $w.u.i, $h.u.i, (int) a_dbl($z), 1, 1, (float) a_dbl($alpha), (float) a_dbl($r), (float) a_dbl($g), (float) a_dbl($b), (float) a_dbl($a));`
                         set solid += 1
                     } else {
                         val tiles = o.tiles
@@ -294,8 +297,9 @@ task View (path) {
     }
     par {
         loop on :sector {
-            val n = `:number tg_sec.tiles.count`
-            view.build(sec, strf, n)
+            val w, h = CO.width(), CO.height()
+            `tg_sec_w = (float) a_dbl($w); tg_sec_h = (float) a_dbl($h);`
+            view.build(sec, strf, CO.sec.count)
         }
     } with {
         loop on :stepped {
@@ -311,6 +315,7 @@ task View (path) {
                 `td_look_bind($i.u.i, (TsData*) a_nat_ptr($d));`
             }
             TD.frame()
+            O.looks_place()
             `td_draw(tg_cam.translation);`
             TD.color()
         }

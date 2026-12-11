@@ -235,7 +235,9 @@ func color () {
 ;; Before a frame: the action, the layer, and whether it is drawn.
 func frame () {
     val layer, vis = choose(), visible()
+    val x, y = P.p.o.box.x, P.p.o.box.y
     `tp_layer = (int) $layer.u.i; tp_visible = a_truthy($vis);`
+    `tp_x = (float) a_dbl($x); tp_y = (float) a_dbl($y);`
 }
 
 [enable=enable, frame=frame, color=color]

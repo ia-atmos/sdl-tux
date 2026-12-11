@@ -6,6 +6,8 @@ val B = import "../badguy.atm"
 val O = import "../object.atm"
 val SP = import "../sprites.atm"
 val P = import "../player.atm"
+val R = import "../rect.atm"
+val CO = import "../coll.atm"
 
 ;; MOVING from the start (`StickyBadguy`), TOUCHABLE when active, until it
 ;; falls, and behind the tiles
@@ -17,18 +19,35 @@ var func B.init (b :Bad.Stalactite) {
     set b.st, b.shake_timer = :hanging, SP.timer()
 }
 
+;; `Stalactite::active_update`: the player near, and seen
+;; (`Sector::can_see_player`, from the middle of the stalactite)
+func reach (b) {
+    val pb, bb = P.p.o.box, b.o.box
+    if !((R.right(pb) > (bb.x - 40)) && (pb.x < (R.right(bb) + 40)) &&
+         (R.bottom(pb) > bb.y) && (pb.y < (R.bottom(bb) + 400)))
+    {
+        return false
+    }
+    val ex, ey = R.middle_x(bb), R.middle_y(bb)
+    val func sees (x, y) {
+        CO.free_line_of_sight(ex, ey, x, y, false, P.p.o)
+    }
+    sees(pb.x, pb.y) || sees(R.right(pb), pb.y) || sees(R.right(pb), R.bottom(pb)) ||
+        sees(pb.x, R.bottom(pb)) || sees(R.middle_x(pb), R.middle_y(pb))
+}
+
 ;; `Stalactite::active_update`
 var func B.active_update (b :Bad.Stalactite) {
-    val id, l = b.id, b.l
+    val l = b.l
     match b.st {
         :hanging => {
-            if `:boolean tg_player_alive()` && `:boolean tg_stalactite_reach($id.u.i)` {
+            if P.is_alive() && reach(b) {
                 SP.timer_start(b.shake_timer, 0.8)
                 set b.st = :shaking
             }
         }
         :shaking => {
-            val dx = `:number tr_rand(&tg_grand, -3, 3)`
+            val dx = O.rand_i(-3, 3)
             `tg_looks[$l.u.i].dx = (float) a_dbl($dx);`
             if SP.timer_check(b.shake_timer) {
                 set b.st = :falling
@@ -37,7 +56,7 @@ var func B.active_update (b :Bad.Stalactite) {
                 `tg_looks[$l.u.i].dx = 0;`
             }
         }
-        :falling => `tg_obj_physic_move($id.u.i);`
+        :falling => O.physic_move(b.o)
         else => nil
     }
 }

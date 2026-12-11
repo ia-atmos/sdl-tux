@@ -4,6 +4,8 @@
 val B = import "../badguy.atm"
 val SP = import "../sprites.atm"
 val O = import "../object.atm"
+val P = import "../player.atm"
+val R = import "../rect.atm"
 
 set B.BADGUYS.spiky = [tag=:Bad.Walking.Spiky, name="spiky",
     sprite="images/creatures/spiky/spiky.sprite", walk_speed=80, max_drop=600, freezable=true]
@@ -30,9 +32,13 @@ var func B.active_update (b :Bad.Walking.Spiky.Sleeping) {
     }
     if b.sleep == :sleeping {
         ;; wakes up when the player comes in reach
-        if `:boolean tg_player_alive()` {
-            val id, left = b.id, b.dir == :left
-            if `:boolean tg_sspiky_reach($id.u.i, a_truthy($left))` {
+        if P.is_alive() {
+            ;; in reach: 256 ahead, the height of the spiky
+            val pb, bb, left = P.p.o.box, b.o.box, b.dir == :left
+            if (R.right(pb) >= (R.right(bb) - (if left => 256 => 0))) &&
+               (pb.x <= (bb.x + (if left => 0 => 256))) &&
+               (R.bottom(pb) >= bb.y) && (pb.y <= R.bottom(bb))
+            {
                 B.set_action(b, "waking-" ++ B.face(b), 1)
                 set b.sleep = :waking
             }

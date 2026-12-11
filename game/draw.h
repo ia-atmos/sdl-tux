@@ -338,7 +338,7 @@ static TxVec td_img_size (int img) {
 
 /* Background::draw_image */
 static void td_draw_image (const TdBackground* b, TxVec pos_, TxVec translation, float sw, float sh) {
-    const TxVec level = tx_vec(tx__sector_get_width(&tg_sec), tx__sector_get_height(&tg_sec));
+    const TxVec level = tx_vec(tg_sec_w, tg_sec_h);
     const TxVec screen = tx_vec(sw, sh);
     const TxVec parallax_image_size = tx_vec((1.0f - b->parallax_speed.x) * screen.x + level.x * b->parallax_speed.x,
                                              (1.0f - b->parallax_speed.y) * screen.y + level.y * b->parallax_speed.y);
@@ -405,7 +405,7 @@ static void td_draw_image (const TdBackground* b, TxVec pos_, TxVec translation,
 
 /* Background::draw, with a scale of 1 */
 static void td_draw_background (const TdBackground* b, TxVec translation, float sw, float sh) {
-    const TxVec level_size = tx_vec(tx__sector_get_width(&tg_sec), tx__sector_get_height(&tg_sec));
+    const TxVec level_size = tx_vec(tg_sec_w, tg_sec_h);
     const TxVec screen = tx_vec(sw, sh);
     const TxVec translation_range = tx_vec_sub(level_size, screen);
     const TxVec center_offset = tx_vec(translation.x - translation_range.x / 2.0f,
@@ -487,7 +487,7 @@ static void td_draw_look (int i, TxVec translation, float sw, float sh) {
     l->s.angle = g->angle;
     l->s.alpha = g->alpha;
     l->s.flip = g->vflip ? SDL_FLIP_VERTICAL : 0;
-    TxVec pos = (g->obj > 0) ? tx_obj_get_pos(tg_objs[g->obj-1]) : tx_vec(g->x, g->y);
+    TxVec pos = tx_vec(g->x, g->y);
     if (g->dx != 0) pos = tx_vec_add(pos, tx_vec(g->dx, 0.0f));
     ts_draw(&l->s, pos, tx_vec_add(translation, tx_vec(0, g->ty)), sw, sh);
 }
@@ -524,7 +524,7 @@ static void td_draw (TxVec translation) {
             case TD_BACKGROUND: td_draw_background(&td_bgs[it->index], translation, (float) w, (float) h); break;
             case TD_PLAYER:
                 if (tp_ready && tp_visible) {
-                    ts_draw(&tp_sprite, tx_obj_get_pos(&tg_tux.col), translation, (float) w, (float) h);
+                    ts_draw(&tp_sprite, tx_vec(tp_x, tp_y), translation, (float) w, (float) h);
                 }
                 break;
             case TD_SPRITE:   ts_draw(&td_sprs[it->index].s, td_sprs[it->index].pos, translation, (float) w, (float) h); break;

@@ -10,6 +10,8 @@
 import math
 
 val SP = import "sprites.atm"
+val R = import "rect.atm"
+val CO = import "coll.atm"
 
 val EPSILON = 0.00001       ;; `CAMERA_EPSILON`
 val PEEK    = 0.03          ;; `GameConfig::camera_peek_multiplier`
@@ -37,10 +39,10 @@ func clamp (v, lo, hi) {
 
 ;; the size of the sector (`Sector::get_width`, `get_height`)
 func width () {
-    `:number tx__sector_get_width(&tg_sec)`
+    CO.width()
 }
 func height () {
-    `:number tx__sector_get_height(&tg_sec)`
+    CO.height()
 }
 
 ;; the translation, for the C
@@ -114,8 +116,8 @@ func update_shake () {
 
 ;; `Camera::update_scroll_normal`
 func update_scroll_normal (dt, pl) {
-    val px = `:number tx_rect_left(&tg_tux.col.bbox)`
-    val py = `:number tx_rect_bottom(&tg_tux.col.bbox)`
+    val px = pl.o.box.x
+    val py = R.bottom(pl.o.box)
     val dying = pl.dying
     if !last.set {
         set last.x, last.y, last.set = px, py, true
@@ -195,4 +197,22 @@ func update (dt, pl) {
     publish()
 }
 
-[init=init, reset=reset, shake=shake, update=update]
+;; `Sector::get().get_camera().get_rect().contains(pos)`
+func contains (x, y) {
+    val cx, cy = cam.x + (cam.sw / 2.0), cam.y + (cam.sh / 2.0)
+    val l, t = cx - (cam.sw / 2.0), cy - (cam.sh / 2.0)
+    val r = R.rect(l, t, cx + (cam.sw / 2.0), cy + (cam.sh / 2.0))
+    R.contains(r, x, y)
+}
+
+;; `Camera::get_translation`
+func translation () {
+    (cam.x, cam.y)
+}
+
+;; `Camera::get_center`
+func center () {
+    (cam.x + (cam.sw / 2.0), cam.y + (cam.sh / 2.0))
+}
+
+[init=init, reset=reset, shake=shake, update=update, contains=contains, center=center, translation=translation]

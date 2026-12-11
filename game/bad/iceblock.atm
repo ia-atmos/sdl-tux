@@ -6,6 +6,8 @@ val B = import "../badguy.atm"
 val O = import "../object.atm"
 val SP = import "../sprites.atm"
 val P = import "../player.atm"
+val R = import "../rect.atm"
+val CO = import "../coll.atm"
 import math
 
 set B.BADGUYS.mriceblock = [tag=:Bad.Walking.Iceblock, name="mriceblock",
@@ -21,8 +23,7 @@ var func B.init (b :Bad.Walking.Iceblock) {
 
 ;; whether the player can grab it now (`is_portable`, not grabbed)
 func portable (b) {
-    val id, p = b.id, (b.ice == :flat) && !b.grabbed
-    `tg_bg_portable[$id.u.i] = a_truthy($p);`
+    set b.o.portable = (b.ice == :flat) && !b.grabbed
     set b.pub.can_break = (b.ice == :kicked) || (b.ice == :flat)     ;; `can_break`
 }
 
@@ -45,8 +46,7 @@ func state (b, st) {
                 ;; we should slide above 1 block holes now: the size of
                 ;; the box only (`m_bbox.set_size`), not of its
                 ;; destination, which the collisions keep
-                val id = b.id
-                `tx_rect_set_size(&tg_objs[$id.u.i-1]->bbox, 34, 31.8f);`
+                set b.o.box.w, b.o.box.h = 34.0, 31.8
             }
             :grabbed => set b.flat_timer.period = 0
             :waking => {
@@ -143,8 +143,7 @@ var func B.collision_squished (b :Bad.Walking.Iceblock) {
             SP.timer_start(b.nokick_timer, 0.1)
         }
         (b.ice == :flat) || (b.ice == :waking) => {
-            val id = b.id
-            B.set_dir(b, if `:boolean tg_tux.col.bbox.x1 < tg_objs[$id.u.i-1]->bbox.x1` => :right => :left)
+            B.set_dir(b, if P.p.o.box.x < b.o.box.x => :right => :left)
             if SP.timer_check(b.nokick_timer) {
                 state(b, :kicked)
             }
@@ -177,17 +176,7 @@ var func B.collision_player (b :Bad.Walking.Iceblock, bits) {
 ;; `MrIceBlock::grab`: held by the player at `x`, `y`
 var func B.grab (b :Bad.Walking.Iceblock, x, y, d) {
     set b.grabbed = true
-    val id = b.id
-    ```
-    {
-        TxObj* o = tg_objs[$id.u.i-1];
-        TxVec mv = tx_vec_sub(tx_vec((float) a_dbl($x), (float) a_dbl($y)), tx_obj_get_pos(o));
-        tx_obj_set_movement(o, mv);
-        const float LOGICAL_FPS = 1000.0f / 15.0f;
-        TG_PHYS($id.u.i).vx = mv.x * LOGICAL_FPS;
-        TG_PHYS($id.u.i).vy = mv.y * LOGICAL_FPS;
-    }
-    ```
+    B.grab_move(b, x, y)
     B.set_dir(b, d)
     B.set_action(b, "flat-" ++ B.face(b), -1)
     state(b, :grabbed)
@@ -200,7 +189,7 @@ var func B.ungrab (b :Bad.Walking.Iceblock, d) {
     ifs {
         d == :up => {
             B.set_vy(b, -500)
-            if `:boolean fabsf(tg_tux.physic.vx) < 1.0f` {
+            if math.abs(P.vx()) < 1.0 {
                 state(b, :flat)
             } else {
                 B.set_dir(b, if B.vx(b) > 0 => :right => :left)
@@ -208,8 +197,8 @@ var func B.ungrab (b :Bad.Walking.Iceblock, d) {
             }
         }
         d == :down => {
-            val id = b.id
-            if `:boolean tg_ice_free_below($id.u.i)` {
+            ;; free space below
+            if CO.free_of_statics(R.moved(b.o.box, 0, 32), b.o, false, CO.TILE_SOLID) {
                 B.set_vy(b, 500)
             }
             state(b, :flat)

@@ -30,19 +30,11 @@ fi
 find data -name '*.atm' | sort > "$TMP/files.txt"
 "$ATMOS" tools/check "$TMP/files.txt"
 
-# the collision kernel in C: it builds clean, and Tux falls and lands as
-# in the official game (the stored lines are those of its trace)
-cc -std=c99 -Wall -Wextra -O2 -fsanitize=address,undefined -Igame tst/coll.c -lm -o "$TMP/coll"
-"$TMP/coll" > /dev/null
-echo "coll: ok"
+# the collision kernel (game/coll.atm): Tux falls and lands as in the
+# official game (the stored lines are those of its trace)
 "$ATMOS" tst/fall /levels/world1/journey_begins.stl 12 > "$TMP/fall.txt"
 cmp "$TMP/fall.txt" tst/fall.txt
 echo "fall: ok"
-
-# the logic of the player in C builds clean
-cc -std=c99 -Wall -Wextra -O2 -fsanitize=address,undefined -Igame tst/player.c -lm -o "$TMP/player"
-"$TMP/player" > /dev/null 2>&1
-echo "player: ok"
 
 # the scripted runs give the traces of the official game
 tools/compare.sh

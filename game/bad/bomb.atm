@@ -6,6 +6,9 @@ val B = import "../badguy.atm"
 val O = import "../object.atm"
 val SP = import "../sprites.atm"
 val P = import "../player.atm"
+val R = import "../rect.atm"
+val CO = import "../coll.atm"
+import math
 
 set B.BADGUYS.mrbomb = [tag=:Bad.Walking.Bomb, name="mrbomb",
     sprite="images/creatures/mr_bomb/mr_bomb.sprite", walk_speed=80, max_drop=16, freezable=true]
@@ -21,8 +24,7 @@ func trigger (b) {
     B.set_action(b, "ticking-" ++ B.face(b), 1)
     B.set_vx(b, 0)
     P.bounce()
-    val id = b.id
-    `tg_bg_portable[$id.u.i] = 1;`      ;; `is_portable`, while ticking
+    set b.o.portable = true     ;; `is_portable`, while ticking
 }
 
 ;; `MrBomb::kill_fall`: it explodes
@@ -32,11 +34,10 @@ var func B.kill_fall (b :Bad.Walking.Bomb) {
     }
     if !b.removed {
         set b.removed = true
-        val id, l, objs = b.id, b.l, b.objs
-        `tg_obj_del($id.u.i);`
-        `tg_look_del($l.u.i);`
-        val cx = `:number tx_rect_middle(&tg_objs[$id.u.i-1]->bbox).x`
-        val cy = `:number tx_rect_middle(&tg_objs[$id.u.i-1]->bbox).y`
+        val objs = b.objs
+        O.obj_del(b.o)
+        O.look_del(b.l)
+        val cx, cy = R.middle_x(b.o.box), R.middle_y(b.o.box)
         spawn @objs B.Explosion(b.life, cx, cy, 1464.8 * 32.0 * 32.0)
         B.run_dead_script(b)
     }
@@ -51,10 +52,9 @@ var func B.active_update (b :Bad.Walking.Bomb) {
     if b.on_ground {
         B.set_vx(b, 0)
     }
-    val id = b.id
     ifs {
         SP.anim_done(b.anim) => B.kill_fall(b)
-        !b.grabbed           => `tg_obj_physic_move($id.u.i);`
+        !b.grabbed           => O.physic_move(b.o)
     }
 }
 
@@ -109,8 +109,8 @@ var func B.collision_squished (b :Bad.Walking.Bomb) {
 ;; `MrBomb::grab`
 var func B.grab (b :Bad.Walking.Bomb, x, y, d) {
     set b.grabbed = true
-    val id, l = b.id, b.l
-    `tg_bg_portable[$id.u.i] = 0;`
+    val l = b.l
+    set b.o.portable = false
     if b.bomb == :ticking {
         ;; it faces the other way than Tux, its loops continued
         val act = "ticking-" ++ B.face(b)
@@ -118,40 +118,27 @@ var func B.grab (b :Bad.Walking.Bomb, x, y, d) {
         `tg_look_action_loops($l.u.i, $act:text, -100);`
         B.colgroup(b, O.COL.DISABLED)
     }
-    ```
-    {
-        TxObj* o = tg_objs[$id.u.i-1];
-        TxVec mv = tx_vec_sub(tx_vec((float) a_dbl($x), (float) a_dbl($y)), tx_obj_get_pos(o));
-        tx_obj_set_movement(o, mv);
-        const float LOGICAL_FPS = 1000.0f / 15.0f;
-        TG_PHYS($id.u.i).vx = mv.x * LOGICAL_FPS;
-        TG_PHYS($id.u.i).vy = mv.y * LOGICAL_FPS;
-    }
-    ```
+    B.grab_move(b, x, y)
     B.set_dir(b, d)
     B.colgroup(b, O.COL.DISABLED)
 }
 
 ;; `MrBomb::ungrab`
 var func B.ungrab (b :Bad.Walking.Bomb, d) {
-    val id, up, down = b.id, d == :up, d == :down
-    val pvx, pleft, pright = P.vx(), P.p.dir == :left, P.p.dir == :right
-    ```
-    {
-        float pvx = (float) a_dbl($pvx);
-        int pleft = a_truthy($pleft), pright = a_truthy($pright);
-        TxPhysic* ph = &TG_PHYS($id.u.i);
-        if (fabsf(pvx) < 1.0f)
-            ph->vx = 0.f;
-        else if ((pleft && pvx <= -1.0f) || (pright && pvx >= 1.0f))
-            ph->vx = pvx + (pleft ? -10.f : 10.f);
-        else
-            ph->vx = pvx + (pleft ? -330.f : 330.f);
-        ph->vy = a_truthy($up) ? -500.f : a_truthy($down) ? 500.f :
-                 pvx != 0.f ? -200.f : 0.f;
+    val pvx, pleft = P.vx(), P.p.dir == :left
+    val ph = b.o.ph
+    set ph.vx = ifs {
+        math.abs(pvx) < 1.0 => 0.0
+        (pleft && (pvx <= -1.0)) || ((P.p.dir == :right) && (pvx >= 1.0)) => pvx + (if pleft => -10.0 => 10.0)
+        else => pvx + (if pleft => -330.0 => 330.0)
     }
-    ```
+    set ph.vy = ifs {
+        d == :up   => -500.0
+        d == :down => 500.0
+        pvx != 0   => -200.0
+        else       => 0.0
+    }
     B.colgroup(b, O.COL.MOVING)
     set b.grabbed = false
-    `tg_bg_portable[$id.u.i] = 1;`
+    set b.o.portable = true
 }

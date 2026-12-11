@@ -12,5 +12,6 @@ extern int      tp_layer_dying;  /* Sector::get_foremost_opaque_layer() + 1 */
 
 extern int      tp_layer;    /* the layer of the player, at this frame */
 extern int      tp_visible;  /* the player is drawn at this frame */
+extern float    tp_x, tp_y;  /* where */
 
 #endif

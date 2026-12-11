@@ -4,6 +4,9 @@
 val B = import "../badguy.atm"
 val O = import "../object.atm"
 val SP = import "../sprites.atm"
+val P = import "../player.atm"
+val R = import "../rect.atm"
+val CO = import "../coll.atm"
 import math
 
 set B.BADGUYS.flyingsnowball = [tag=:Bad.Flying, name="flyingsnowball",
@@ -35,19 +38,18 @@ var func B.active_update (b :Bad.Flying) {
     val height = math.pow(math.sin(delta), 3.0) +
             (math.sin(3.0 * ((delta - 3.14159265358979323846) / 3.0)) / 3.0)
     val target = (height * 100.0) + b.start_y
-    val id = b.id
-    B.set_vy(b, target - `:number tg_objs[$id.u.i-1]->bbox.y1`)
-    `tx_obj_set_movement(tg_objs[$id.u.i-1], tx_physic_get_movement(&TG_PHYS($id.u.i), tg_sec.gravity, 1.f));`
-    if `:boolean tg_player_alive()` {
+    B.set_vy(b, target - b.o.box.y)
+    val mx, my = CO.movement_of(b.o.ph, 1.0)
+    CO.set_movement(b.o, mx, my)
+    if P.is_alive() {
         B.set_dir(b, B.toward_player(b))
         B.set_action(b, B.face(b))
     }
     ;; puffs of smoke
     if SP.timer_check(b.puff_timer) {
         val objs = b.objs
-        val px = `:number tx_rect_middle(&tg_objs[$id.u.i-1]->bbox).x`
-        val py = `:number tx_rect_middle(&tg_objs[$id.u.i-1]->bbox).y`
-        val sx = `:number tr_randf(&tg_grand, -10, 10)`
+        val px, py = R.middle_x(b.o.box), R.middle_y(b.o.box)
+        val sx = O.rand_f(-10.0, 10.0)
         spawn @objs O.SpriteParticle("images/particles/smoke.sprite", "default", px, py, sx, 150, 0, 0, O.LAYER_OBJECTS - 1)
         SP.timer_start(b.puff_timer, `:number tr_randf(&tg_rand, 4.0f, 8.0f)`)
     }

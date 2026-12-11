@@ -5,7 +5,7 @@
 #ifndef TC_CAMERA_H
 #define TC_CAMERA_H
 
-#include "player.h"
+#include "vec.h"
 
 typedef struct TcCamera {
     TxVec screen_size;          /* m_screen_size (SCREEN_WIDTH, SCREEN_HEIGHT) */

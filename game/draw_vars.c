@@ -8,6 +8,7 @@ int      tp_ready;
 int      tp_layer_dying;
 int      tp_layer;
 int      tp_visible;
+float    tp_x, tp_y;
 
 TdFrame* td_frames;
 int      td_frames_n, td_frames_cap;

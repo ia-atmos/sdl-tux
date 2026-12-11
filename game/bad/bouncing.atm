@@ -3,6 +3,8 @@
 val B = import "../badguy.atm"
 val O = import "../object.atm"
 val SP = import "../sprites.atm"
+val R = import "../rect.atm"
+val CO = import "../coll.atm"
 import math
 
 set B.BADGUYS.bouncingsnowball = [tag=:Bad.Bouncing, name="bouncingsnowball",
@@ -22,8 +24,14 @@ var func B.active_update (b :Bad.Bouncing) {
     if ((act ?? ("left-up")) || (act ?? ("right-up"))) && SP.anim_done(b.anim) {
         B.set_action(b, d)
     }
-    val id = b.id
-    val ground = `:boolean !tg_bsnow_free_below($id.u.i)`
+    val box = b.o.box
+    ;; the ground below
+    val below = R.copy(box)
+    R.set_bottom(below, R.bottom(box) + 48)
+    R.set_left(below, box.x + 10)
+    R.set_right(below, R.right(box) - 10)
+    R.set_top(below, box.y + 31)
+    val ground = !CO.free_of_statics(below, nil, false, CO.TILE_SOLID)
     if ground && (B.vy(b) >= 64.0) {
         B.set_action(b, d ++ "-down")
     }
@@ -31,11 +39,14 @@ var func B.active_update (b :Bad.Bouncing) {
         B.set_action(b, d)
     }
     ;; left-right faux collision
-    val left = b.dir == :left
-    if !`:boolean tg_bsnow_free_side($id.u.i, a_truthy($left))` {
+    val off = if b.dir == :left => -1.0 => 1.0
+    val side = R.grown(box, -1.0, -1.0)
+    R.set_left(side, box.x + off)
+    R.set_right(side, R.right(box) + off)
+    if !CO.free_of_statics(side, nil, true, CO.TILE_SOLID) {
         B.set_dir(b, B.back(b.dir))
         B.set_action(b, B.face(b))
-        `TG_PHYS($id.u.i).vx = -TG_PHYS($id.u.i).vx;`
+        set b.o.ph.vx = -b.o.ph.vx
     }
 }
 
