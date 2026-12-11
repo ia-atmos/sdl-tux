@@ -21,6 +21,7 @@ import os, vector
 val data       = (import "data.atm").data
 val map_offset = (import "object.atm").map_offset
 val BADGUYS    = (import "badguy.atm").BADGUYS
+val TD         = import "tuxdraw.atm"
 
 pin view = [
     assets = os.getenv("TUX_ASSETS") || "../official/supertux/data",
@@ -281,10 +282,8 @@ task View (path) {
     ;; the sprite of Tux, once (its images stay loaded)
     pin tux = `:atmos a_nat(&tp_data, NULL, "tp_data")`
     view.sprite("images/creatures/tux/", "tux.sprite", tux)
-    ```
-    tp_ready = 1;
-    tg_extra_hooks = tp_hooks;
-    ```
+    `tp_ready = 1;`
+    TD.enable()
     pin lvl = data.load(path)
     pin strf = data.load("/images/tiles.strf")
     var sec
@@ -311,7 +310,9 @@ task View (path) {
                 val d = view.data(`:bytes tg_looks[$i.u.i].sprite`)
                 `td_look_bind($i.u.i, (TsData*) a_nat_ptr($d));`
             }
+            TD.frame()
             `td_draw(tg_cam.translation);`
+            TD.color()
         }
     }
 }

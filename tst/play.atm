@@ -36,8 +36,7 @@ if os.getenv("TUX_TRACE_OBJS") {
 `tg_trace_out = stdout;`
 spawn {
     loop on :stepped {
-        val c = status.coins
-        `tg_trace(stdout, $c.u.i);`
+        S.trace()
     }
 }
 pin session = spawn Session(path)

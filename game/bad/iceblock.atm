@@ -5,6 +5,7 @@
 val B = import "../badguy.atm"
 val O = import "../object.atm"
 val SP = import "../sprites.atm"
+val P = import "../player.atm"
 import math
 
 set B.BADGUYS.mriceblock = [tag=:Bad.Walking.Iceblock, name="mriceblock",
@@ -124,8 +125,8 @@ var func B.collision_badguy (b :Bad.Walking.Iceblock, t, bits) {
 
 ;; `MrIceBlock::collision_squished`, by the player
 var func B.collision_squished (b :Bad.Walking.Iceblock) {
-    if `:boolean tg_tux.does_buttjump || tx_player_is_invincible(&tg_tux)` {
-        `tx_player_bounce(&tg_tux);`
+    if P.p.does_buttjump || P.is_invincible() {
+        P.bounce()
         B.kill_fall(b)
         return true
     }
@@ -150,7 +151,7 @@ var func B.collision_squished (b :Bad.Walking.Iceblock) {
         }
         else => nil
     }
-    `tx_player_bounce(&tg_tux);`
+    P.bounce()
     true
 }
 
@@ -159,13 +160,13 @@ var func B.collision_player (b :Bad.Walking.Iceblock, bits) {
     if ((b.ice == :waking) || (b.ice == :flat)) && (b.state == B.BG.ACTIVE) {
         if (bits & O.HIT.LEFT) != 0 {
             B.set_dir(b, :right)
-            `tx_player_kick(&tg_tux);`
+            P.kick()
             state(b, :kicked)
             return O.HIT.FORCE
         }
         if (bits & O.HIT.RIGHT) != 0 {
             B.set_dir(b, :left)
-            `tx_player_kick(&tg_tux);`
+            P.kick()
             state(b, :kicked)
             return O.HIT.FORCE
         }

@@ -5,6 +5,7 @@
 val B = import "../badguy.atm"
 val O = import "../object.atm"
 val SP = import "../sprites.atm"
+val P = import "../player.atm"
 
 set B.BADGUYS.mrbomb = [tag=:Bad.Walking.Bomb, name="mrbomb",
     sprite="images/creatures/mr_bomb/mr_bomb.sprite", walk_speed=80, max_drop=16, freezable=true]
@@ -19,7 +20,7 @@ func trigger (b) {
     set b.bomb = :ticking
     B.set_action(b, "ticking-" ++ B.face(b), 1)
     B.set_vx(b, 0)
-    `tx_player_bounce(&tg_tux);`
+    P.bounce()
     val id = b.id
     `tg_bg_portable[$id.u.i] = 1;`      ;; `is_portable`, while ticking
 }
@@ -27,7 +28,7 @@ func trigger (b) {
 ;; `MrBomb::kill_fall`: it explodes
 var func B.kill_fall (b :Bad.Walking.Bomb) {
     if b.grabbed {
-        `tx_player_stop_grabbing(&tg_tux);`
+        P.ungrab_object()          ;; `stop_grabbing`
     }
     if !b.removed {
         set b.removed = true
@@ -94,8 +95,8 @@ var func B.collision_badguy (b :Bad.Walking.Bomb, t, bits) {
 
 ;; `MrBomb::collision_squished`
 var func B.collision_squished (b :Bad.Walking.Bomb) {
-    if `:boolean tx_player_is_invincible(&tg_tux)` {
-        `tx_player_bounce(&tg_tux);`
+    if P.is_invincible() {
+        P.bounce()
         B.kill_fall(b)
         return true
     }
@@ -134,17 +135,18 @@ var func B.grab (b :Bad.Walking.Bomb, x, y, d) {
 ;; `MrBomb::ungrab`
 var func B.ungrab (b :Bad.Walking.Bomb, d) {
     val id, up, down = b.id, d == :up, d == :down
+    val pvx, pleft, pright = P.vx(), P.p.dir == :left, P.p.dir == :right
     ```
     {
-        float pvx = tg_tux.physic.vx;
-        int pdir = tg_tux.dir;
+        float pvx = (float) a_dbl($pvx);
+        int pleft = a_truthy($pleft), pright = a_truthy($pright);
         TxPhysic* ph = &TG_PHYS($id.u.i);
         if (fabsf(pvx) < 1.0f)
             ph->vx = 0.f;
-        else if ((pdir == TX_DIR_LEFT && pvx <= -1.0f) || (pdir == TX_DIR_RIGHT && pvx >= 1.0f))
-            ph->vx = pvx + (pdir == TX_DIR_LEFT ? -10.f : 10.f);
+        else if ((pleft && pvx <= -1.0f) || (pright && pvx >= 1.0f))
+            ph->vx = pvx + (pleft ? -10.f : 10.f);
         else
-            ph->vx = pvx + (pdir == TX_DIR_LEFT ? -330.f : 330.f);
+            ph->vx = pvx + (pleft ? -330.f : 330.f);
         ph->vy = a_truthy($up) ? -500.f : a_truthy($down) ? 500.f :
                  pvx != 0.f ? -200.f : 0.f;
     }

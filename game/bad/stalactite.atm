@@ -5,6 +5,7 @@
 val B = import "../badguy.atm"
 val O = import "../object.atm"
 val SP = import "../sprites.atm"
+val P = import "../player.atm"
 
 ;; MOVING from the start (`StickyBadguy`), TOUCHABLE when active, until it
 ;; falls, and behind the tiles
@@ -94,7 +95,7 @@ var func B.collision_badguy (b :Bad.Stalactite, t, bits) {
 ;; `Stalactite::collision_player`
 var func B.collision_player (b :Bad.Stalactite, bits) {
     if b.st != :squished {
-        `tx_player_kill(&tg_tux, 0);`
+        P.kill(false)
     }
     O.HIT.FORCE
 }

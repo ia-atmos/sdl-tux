@@ -66,8 +66,7 @@ if trace {
 spawn {
     if trace {
         loop on :stepped {
-            val c = status.coins
-            `tg_trace(stdout, $c.u.i);`
+            S.trace()
         }
     }
 }

@@ -28,6 +28,7 @@
 import math, to
 
 val D = import "data.atm"
+val P = import "player.atm"
 val data, TILE = D.data, D.TILE
 val SP = import "sprites.atm"
 val O = import "object.atm"
@@ -100,7 +101,9 @@ task Explosion (life, x, y, push_strength) {
                 val oid = `:number tg_near_id[$i.u.i]`
                 val d = `:number tg_near_d[$i.u.i]`
                 if oid == O.PLAYER {
-                    `if (!tg_tux.stone) tx_player_add_velocity(&tg_tux, tx_vec(tg_near_ax[$i.u.i], tg_near_ay[$i.u.i]));`
+                    if !P.p.stone {
+                        P.add_velocity(`:number tg_near_ax[$i.u.i]`, `:number tg_near_ay[$i.u.i]`)
+                    }
                 } else {
                     val t = life.byid@oid
                     if t {
@@ -151,7 +154,9 @@ task Explosion (life, x, y, push_strength) {
             set pub.resp = O.HIT.ABORT
             if (st == :exploding) && (a.idx <= 8) {
                 if e@0 == O.PLAYER {
-                    `if (!tg_tux.stone) tx_player_kill(&tg_tux, 0);`
+                    if !P.p.stone {
+                        P.kill(false)
+                    }
                 } else {
                     val t = life.byid@(e@0)
                     if t && (t.pub.kind == :badguy) {
@@ -294,7 +299,7 @@ func kill_squished (b) {
         set_vy(b, 0)
         set_state(b, BG.SQUISHED)
         group(b, O.COL.MOVING_ONLY_STATIC)
-        `tx_player_bounce(&tg_tux);`
+        P.bounce()
         run_dead_script(b)
     }
 }
@@ -415,23 +420,22 @@ var func collision_squished (b :Bad) {
 
 ;; `BadGuy::collision_player`
 var func collision_player (b :Bad, bits) {
-    if `:boolean tx_player_is_invincible(&tg_tux)` {
+    if P.is_invincible() {
         kill_fall(b)
         return O.HIT.ABORT
     }
     ;; the player carries a badguy: both die (the carried one is let
     ;; go twice, as the original: by itself, and by `stop_grabbing`)
-    val g = `:number tg_tux.grabbed_object ? tg_tux.grabbed_object->id : -1`
+    val g = P.p.grabbed || -1
     val tg = b.life.byid@g
     if (g > 0) && tg && (tg.pub.kind == :badguy) {
-        val pd = O.dir_tag(`:number tg_tux.dir`)
-        emit @tg :ungrab [pd]
-        `tx_player_stop_grabbing(&tg_tux);`
+        emit @tg :ungrab [P.p.dir]
+        P.ungrab_object()          ;; `stop_grabbing`
         emit @tg :kill_fall
         kill_fall(b)
         return O.HIT.ABORT
     }
-    `tx_player_kill(&tg_tux, 0);`
+    P.kill(false)
     O.HIT.FORCE
 }
 
@@ -453,7 +457,7 @@ var func collision (b :Bad, other, bits) {
         ;; hit from above?
         val id = b.id
         if `:boolean tx_rect_bottom(&tg_tux.col.bbox) < (tx_rect_top(&tg_objs[$id.u.i-1]->bbox) + 16)` {
-            if `:boolean tg_tux.stone` {
+            if P.p.stone {
                 kill_fall(b)
                 return O.HIT.FORCE
             }

@@ -1,0 +1,2002 @@
+;; The player (`Player` of SuperTux v0.7.0, src/object/player.cpp), in the
+;; 32-bit floats of the original, operation by operation, as the C
+;; translation that it replaces (game/player.h): the line `L384` of a
+;; comment is a line of player.cpp.
+;;
+;; Its state is the table `p`. What the collision system needs of it stays
+;; in C until that system is in Atmos too: its object of the collisions
+;; (`tg_tux.col`, `m_col`) and its physic (`tg_tux.physic`, `m_physic`),
+;; which the functions below read and write. A few flags that C still reads
+;; (the blocks, whether the player is alive) are copied to `tg_tux` by
+;; `mirror`, at the end of each function that the others call.
+;;
+;; What the original does outside the class goes to the session as the
+;; event `:player` (the triggers, the sequences, the objects that it
+;; grabs), and to `sprite` (the drawing, game/tuxdraw.atm: the actions and
+;; the angle of its sprite, and whether an animation is done); with no one
+;; to take them, they do nothing, as the null hooks of the translation in C.
+;;
+;; Not done, as in the C translation (see game/player.h): multiplayer, the
+;; tag of the player, the bubbles, the item pocket, the keys, the bullets,
+;; the sounds, the music.
+
+```:prelude.c
+static TxVec tp_mv;     /* the result of a movement, read in two parts */
+```
+
+import math, string, to
+
+val R = import "rect.atm"
+val SP = import "sprites.atm"
+val K = import "controller.atm"
+val C = import "camera.atm"
+val CONTROL = K.CONTROL
+
+;; ---------------------------------------------------------------------
+;; The constants of player.cpp (L55-L158)
+
+val TUX_INVINCIBLE_TIME_WARNING = 2.0
+val TUX_SAFE_TIME = 1.8
+val TUX_INVINCIBLE_TIME = 14.0
+val TUX_BACKFLIP_TIME = 2.1
+val TIME_UNTIL_IDLE = 5000
+val WALK_ACCELERATION_X = 300.0
+val RUN_ACCELERATION_X = 400.0
+val SKID_XM = 200.0
+val SKID_TIME = 0.3
+val MAX_WALK_XM = 230.0
+val MAX_RUN_XM = 320.0
+val BONUS_RUN_XM = 80.0
+val MAX_CLIMB_XM = 96.0
+val MAX_CLIMB_YM = 128.0
+val MAX_GLIDE_YM = 128.0
+val MAX_WALLCLING_YM = 64.0
+val WALK_SPEED = 100.0
+val BOOST_DECREASE_RATE = 500.0
+val OVERSPEED_DECELERATION = 100.0
+val NORMAL_FRICTION_MULTIPLIER = 1.5
+val ICE_FRICTION_MULTIPLIER = 0.1
+val ICE_ACCELERATION_MULTIPLIER = 0.25
+val KICK_TIME = 0.3
+val UNDUCK_HURT_TIME = 0.25
+val JUMP_EARLY_APEX_FACTOR = 3.0
+val JUMP_GRACE_TIME = 0.25
+val COYOTE_TIME = 0.1
+val MAX_SLIDE_SPEED = 700.0
+val MAX_FALL_SLIDE_SPEED = 475.0
+val DOWN_SLIDE_ACCEL = 1000.0
+val UP_SLIDE_ACCEL = 1100.0
+val MAX_SLIDE_ROTATING_TIME = 0.15
+val MIN_SLIDE_ROTATING_TIME = 0.075
+val TUX_WIDTH = 31.8
+val RUNNING_TUX_WIDTH = 34.0
+val SMALL_TUX_HEIGHT = 30.8
+val BIG_TUX_HEIGHT = 62.8
+val DUCKED_TUX_HEIGHT = 31.8
+val MAX_STONE_SPEED = 500.0
+val STONE_KEY_ACCELERATION = 200.0
+val STONE_DOWN_ACCELERATION = 300.0
+val STONE_UP_ACCELERATION = 400.0
+val SWIM_SPEED = 300.0
+val SWIM_BOOST_SPEED = 600.0
+val SWIM_TO_BOOST_ACCEL = 15.0
+val TURN_MAGNITUDE = 0.15
+val TURN_MAGNITUDE_BOOST = 0.2
+val BUTTJUMP_WAIT_TIME = 0.2
+val BUTTJUMP_SPEED = 800.0
+val LAYER_OBJECTS = 50
+
+val TAU  = 6.28318530717958647693
+val PI   = 3.14159265358979323846
+val PI_2 = 1.57079632679489661923
+
+;; `BonusType`, as in the session (`O.BONUS`)
+pin BONUS = [NONE=0, GROWUP=1, FIRE=2, ICE=3, AIR=4, EARTH=5]
+
+;; the tiles and the groups of the collision system
+val TILE_SOLID, TILE_UNISOLID, TILE_ICE, TILE_WATER, TILE_HURTS, TILE_WALLJUMP =
+    0x0001, 0x0002, 0x0100, 0x0200, 0x0400, 0x1000
+pin GROUP = [DISABLED=0, MOVING=2, TOUCHABLE=5]
+pin HIT = [ABORT=0, CONTINUE=1, FORCE=2, LEFT=1, RIGHT=2, TOP=4, BOTTOM=8, CRUSH=16]
+;; the kinds of the other objects of a collision (`TX_OTHER_*`)
+pin KIND = [OTHER=0, BULLET=1, PLAYER=2, TRIGGER=3, BADGUY=4]
+
+;; ---------------------------------------------------------------------
+;; The state
+
+;; the controller of the keys, and the one of the scripts
+pin ctl = K.new()
+pin scripting = K.new()
+
+pin p = []
+pin sprite = [enabled=false]  ;; the drawing (game/tuxdraw.atm)
+
+func is_big () {
+    p.bonus != BONUS.NONE
+}
+func is_alive () {
+    !p.dying && !p.dead
+}
+func is_invincible () {
+    SP.timer_started(p.invincible_timer)
+}
+func on_ground () {
+    p.on_ground_flag
+}
+func hold (k) {
+    K.hold(p.controller, k)
+}
+func pressed (k) {
+    K.pressed(p.controller, k)
+}
+
+;; ---------------------------------------------------------------------
+;; The physic and the object of the collisions, in C for now
+
+func vx () {
+    `:number tg_tux.physic.vx`
+}
+func vy () {
+    `:number tg_tux.physic.vy`
+}
+func ay () {
+    `:number tg_tux.physic.ay`
+}
+func set_vx (v) {
+    `tg_tux.physic.vx = (float) a_dbl($v);`
+}
+func set_vy (v) {
+    `tg_tux.physic.vy = (float) a_dbl($v);`
+}
+func set_v (x, y) {
+    `tg_tux.physic.vx = (float) a_dbl($x); tg_tux.physic.vy = (float) a_dbl($y);`
+}
+func set_ax (v) {
+    `tg_tux.physic.ax = (float) a_dbl($v);`
+}
+func set_ay (v) {
+    `tg_tux.physic.ay = (float) a_dbl($v);`
+}
+func set_a (x, y) {
+    `tg_tux.physic.ax = (float) a_dbl($x); tg_tux.physic.ay = (float) a_dbl($y);`
+}
+func gravity_modifier (m) {
+    `tg_tux.physic.gravity_modifier = (float) a_dbl($m);`
+}
+func enable_gravity (enabled) {
+    `tg_tux.physic.gravity_enabled_flag = a_truthy($enabled);`
+}
+;; `Physic::reset`
+func physic_reset () {
+    `tx_physic_reset(&tg_tux.physic);`
+}
+;; `Physic::get_movement`: it integrates the velocity
+func get_movement (dt) {
+    `tp_mv = tx_physic_get_movement(&tg_tux.physic, tg_sec.gravity, (float) a_dbl($dt));`
+    (`:number tp_mv.x`, `:number tp_mv.y`)
+}
+func speed () {
+    R.length(vx(), vy())
+}
+
+;; the box of the player (`m_col.m_bbox`), as a rectangle of Atmos
+func bbox () {
+    R.sized(`:number tg_tux.col.bbox.x1`, `:number tg_tux.col.bbox.y1`,
+            `:number tg_tux.col.bbox.w`, `:number tg_tux.col.bbox.h`)
+}
+;; the box of another object
+func obj_bbox (id) {
+    R.sized(`:number tg_objs[$id.u.i-1]->bbox.x1`, `:number tg_objs[$id.u.i-1]->bbox.y1`,
+            `:number tg_objs[$id.u.i-1]->bbox.w`, `:number tg_objs[$id.u.i-1]->bbox.h`)
+}
+func set_pos_col (x, y) {
+    `tx_obj_set_pos(&tg_tux.col, tx_vec((float) a_dbl($x), (float) a_dbl($y)));`
+}
+func set_size (w, h) {
+    `tx_obj_set_size(&tg_tux.col, (float) a_dbl($w), (float) a_dbl($h));`
+}
+func set_width (w) {
+    `tx_obj_set_width(&tg_tux.col, (float) a_dbl($w));`
+}
+func set_group (g) {
+    `tg_tux.col.group = (int) $g.u.i;`
+}
+func set_movement (x, y) {
+    `tx_obj_set_movement(&tg_tux.col, tx_vec((float) a_dbl($x), (float) a_dbl($y)));`
+}
+func movement () {
+    (`:number tg_tux.col.movement.x`, `:number tg_tux.col.movement.y`)
+}
+
+;; `Sector::get_width`, `get_height`
+func sector_width () {
+    `:number tx__sector_get_width(&tg_sec)`
+}
+func sector_height () {
+    `:number tx__sector_get_height(&tg_sec)`
+}
+
+;; `is_free_of_tiles`, `is_free_of_statics`, `is_free_of_movingstatics`:
+;; `ignore` is nothing (nil), the player (`:self`), or the id of an object
+func ignored (ignore) {
+    ifs {
+        ignore == nil   => 0
+        ignore == :self => -1
+        else            => ignore
+    }
+}
+func free_of_tiles (r, unisolid, tiles) {
+    val x, y, w, h = r.x, r.y, r.w, r.h
+    ```:boolean ({
+        TxRect rr = { (float) a_dbl($x), (float) a_dbl($y), (float) a_dbl($w), (float) a_dbl($h) };
+        tx_is_free_of_tiles(&tg_sec, &rr, a_truthy($unisolid), (uint32_t) $tiles.u.i);
+    })```
+}
+func free_of_statics (r, ignore, unisolid, tiles) {
+    val x, y, w, h, ig = r.x, r.y, r.w, r.h, ignored(ignore)
+    ```:boolean ({
+        TxRect rr = { (float) a_dbl($x), (float) a_dbl($y), (float) a_dbl($w), (float) a_dbl($h) };
+        int ig = (int) $ig.u.i;
+        const TxObj* io = (ig == 0) ? NULL : (ig < 0) ? &tg_tux.col : tg_objs[ig-1];
+        tx_is_free_of_statics(&tg_sec, &rr, io, a_truthy($unisolid), (uint32_t) $tiles.u.i);
+    })```
+}
+func free_of_movingstatics (r, ignore) {
+    val x, y, w, h, ig = r.x, r.y, r.w, r.h, ignored(ignore)
+    ```:boolean ({
+        TxRect rr = { (float) a_dbl($x), (float) a_dbl($y), (float) a_dbl($w), (float) a_dbl($h) };
+        int ig = (int) $ig.u.i;
+        const TxObj* io = (ig == 0) ? NULL : (ig < 0) ? &tg_tux.col : tg_objs[ig-1];
+        tx_is_free_of_movingstatics(&tg_sec, &rr, io, true);
+    })```
+}
+
+;; `graphicsRandom.rand(lo, hi)`, `randf(lo, hi)`
+func rand_i (lo, hi) {
+    `:number tr_rand(&tg_grand, (int) $lo.u.i, (int) $hi.u.i)`
+}
+func rand_f (lo, hi) {
+    `:number tr_randf(&tg_grand, (float) a_dbl($lo), (float) a_dbl($hi))`
+}
+
+;; `Sector::add<Particles>`: the random numbers that they draw
+func add_particles (x, y, min_angle, max_angle, min_v, max_v) {
+    ```
+    tg_on_particles(NULL, tx_vec((float) a_dbl($x), (float) a_dbl($y)),
+        (int) $min_angle.u.i, (int) $max_angle.u.i, (float) a_dbl($min_v), (float) a_dbl($max_v),
+        tx_vec(0, 300), 3, .4f, .4f, .4f, 3, .8f, 50+1);
+    ```
+}
+
+;; the sprite (the hooks of the C translation)
+func sprite_set_angle (a) {
+    if sprite.enabled {
+        sprite.set_angle(a)
+    }
+}
+func sprite_get_angle () {
+    if sprite.enabled => sprite.get_angle() => 0.0
+}
+func sprite_set_action (name, loops) {
+    if sprite.enabled {
+        sprite.set_action(name ++ "-" ++ to.string(p.dir, true), loops)
+    }
+}
+
+;; ---------------------------------------------------------------------
+;; `Player::Player` (L160), for a life that starts
+
+func init (bonus) {
+    if sprite.enabled {
+        sprite.init()
+    }
+    set p.deactivated = false
+    set p.controller = ctl
+    K.reset(scripting)
+    set p.bonus = bonus
+    set p.duck, p.crawl, p.dead, p.dying, p.winning = false, false, false, false, false
+    set p.backflipping, p.backflip_direction = false, 0
+    set p.peeking_x, p.peeking_y = :auto, :auto
+    set p.stone, p.sliding, p.slidejumping, p.swimming, p.swimboosting = false, false, false, false, false
+    set p.no_water = true
+    set p.on_left_wall, p.on_right_wall, p.in_walljump_tile, p.can_walljump = false, false, false, false
+    set p.boost, p.speedlimit, p.velocity_override = 0.0, 0.0, false
+    set p.scripting_controller_old = nil
+    set p.jump_early_apex, p.on_ice, p.ice_this_frame = false, false, false
+    set p.dir = :right
+    set p.old_dir = p.dir
+    set p.last_ground_y, p.fall_mode = 0.0, :on_ground
+    set p.on_ground_flag, p.jumping, p.can_jump = false, false, true
+    set p.jump_button_timer, p.coyote_timer = SP.timer(), SP.timer()
+    set p.wants_buttjump, p.buttjump_stomp, p.does_buttjump = false, false, false
+    set p.invincible_timer, p.skidding_timer = SP.timer(), SP.timer()
+    set p.post_damage_safety_timer, p.temp_safety_timer = SP.timer(), SP.timer()
+    set p.is_intentionally_safe = false
+    set p.kick_timer, p.buttjump_timer, p.dying_timer = SP.timer(), SP.timer(), SP.timer()
+    set p.second_growup_sound_timer, p.growing, p.backflip_timer = SP.timer(), false, SP.timer()
+    set p.visible, p.grabbed, p.released_object = true, nil, false
+    set p.swimming_angle, p.swimming_accel_modifier, p.water_jump = 0.0, 100.0, false
+    set p.bubble_timer = SP.timer()
+    set p.should_fancy_idle, p.fancy_idle_active, p.reset_action = true, true, false
+    set p.floor_x, p.floor_y = 0.0, 0.0                 ;; `m_floor_normal`
+    set p.ghost_mode, p.unduck_hurt_timer = false, SP.timer()
+    set p.idle_timer, p.idle_stage = SP.timer(), 0
+    set p.climbing, p.ending_direction = nil, 0
+    set p.last_sliding_angle, p.current_sliding_angle, p.target_sliding_angle = 0.0, 0.0, 0.0
+    set p.sliding_rotation_timer = SP.timer()
+    set p.is_slidejump_falling, p.was_crawling_before_slide = false, false
+
+    SP.timer_start(p.idle_timer, TIME_UNTIL_IDLE / 1000.0)
+    SP.timer_start(p.bubble_timer, 3.0 + rand_f(0.0, 2.0))
+    set_size(TUX_WIDTH, if is_big() => BIG_TUX_HEIGHT => SMALL_TUX_HEIGHT)
+    sprite_set_angle(0.0)
+    physic_reset()
+}
+
+;; ---------------------------------------------------------------------
+;; player.cpp, in the order of the file
+
+;; `Player::set_winning` (L291)
+func set_winning () {
+    if !p.winning {
+        set p.winning = true
+        SP.timer_start(p.invincible_timer, 10000.0)
+    }
+}
+
+;; `Player::use_scripting_controller` (L300)
+func use_scripting_controller (enable) {
+    ifs {
+        enable && (p.controller != scripting) => {
+            set p.scripting_controller_old = p.controller
+            set p.controller = scripting
+        }
+        !enable && (p.controller == scripting) => {
+            set p.controller = p.scripting_controller_old
+            set p.scripting_controller_old = nil
+        }
+    }
+}
+
+;; `Player::do_scripting_controller` (L315): `control` is a number of
+;; CONTROL, or nil
+func do_scripting_controller (control, v) {
+    if control != nil {
+        K.press(scripting, control, v)
+    }
+}
+
+;; `Player::adjust_height` (L341)
+func adjust_height (new_height, bottom_offset) {
+    val box = bbox()
+    val box2 = R.copy(box)
+    R.move(box2, 0, (box.h - new_height) - bottom_offset)
+    set box2.h = new_height
+    if new_height > box.h {
+        if !free_of_statics(box2, :self, true, TILE_SOLID) {
+            return false
+        }
+    }
+    ;; adjust bbox accordingly
+    set_pos_col(box2.x, box2.y)
+    set_size(box2.w, box2.h)
+    true
+}
+
+;; `Player::trigger_sequence` (L375)
+func trigger_sequence (seq) {
+    if p.climbing {
+        stop_climbing()
+    }
+    stop_backflipping()
+    emit @:global :player [:sequence, seq]
+}
+
+;; `Player::slide` (L966)
+func slide () {
+    if p.swimming || p.water_jump || p.stone {
+        set p.sliding = false
+        set p.was_crawling_before_slide = false
+        return nil
+    }
+    set p.sliding = true
+    if on_ground() {
+        ifs {
+            vx() > 0.0 => set p.dir = :right
+            vx() < 0.0 => set p.dir = :left
+        }
+    }
+    ;; pre_slide helps us detect the ground where Tux is about to slide on
+    val box = bbox()
+    val pre_slide_box = R.copy(box)
+    val fast_fall_speed = if vy() <= 400.0 => 0.0 => (vy() * 0.03)
+    R.set_bottom(pre_slide_box, (R.bottom(box) + fast_fall_speed) + 16.0)
+    val pre_slide = !free_of_statics(pre_slide_box, nil, false, TILE_SOLID)
+
+    if math.abs(vx()) > MAX_SLIDE_SPEED {
+        set_ax(-vx())
+    } else {
+        if !pre_slide {
+            set_ax(0.0)
+        } else {
+            ;; handle adding acceleration from falling down
+            if p.sliding && !on_ground() && ((p.floor_x * vx()) <= 0.0) && (vy() > 0.0) {
+                ;; less max momentum when getting it on flat surfaces
+                if (math.abs(vx()) + (math.abs(vy()) * 0.2)) <= MAX_FALL_SLIDE_SPEED {
+                    set_vx(vx() + (math.abs(vy()) * (if p.dir == :left => -0.125 => 0.125)))
+                } else {
+                    set_vx(MAX_FALL_SLIDE_SPEED * (if p.dir == :left => -1.0 => 1.0))
+                }
+            }
+            ;; handle adding acceleration from sliding down, removing it from
+            ;; reaching floor or an incline
+            if (p.floor_y == 0.0) && p.can_jump {
+                if !p.slidejumping && !p.jumping {
+                    apply_friction()
+                }
+            } else {
+                if p.floor_x > 0.0 {
+                    set_ax((if p.dir == :left => UP_SLIDE_ACCEL => DOWN_SLIDE_ACCEL) * math.abs(p.floor_x))
+                }
+                if p.floor_x < 0.0 {
+                    set_ax((if p.dir == :right => -UP_SLIDE_ACCEL => -DOWN_SLIDE_ACCEL) * math.abs(p.floor_x))
+                }
+            }
+            ;; passed on from handle_collision_logic(), we'll give the player
+            ;; an initial speed boost if they slide
+            if p.does_buttjump {
+                ;; ...but not if we're already moving a bit
+                if math.abs(vx()) < 267.0 {
+                    set_vx((if p.floor_x > 0 => 1 => -1) * (MAX_SLIDE_SPEED / 3.0))
+                }
+                set p.does_buttjump = false
+                set p.buttjump_stomp = false
+            }
+        }
+    }
+}
+
+;; `Player::swim` (L1058)
+func swim (pointx, pointy, boost) {
+    if p.swimming {
+        gravity_modifier(0.0)
+    }
+    ;; angle
+    val is_ang_defined = (pointx != 0) || (pointy != 0)
+    val pointed_angle = R.angle(pointx, pointy)
+    var delta = 0.0
+    if is_ang_defined {
+        set delta = pointed_angle - p.swimming_angle
+        if math.abs(delta) > PI {
+            set delta = delta + (if delta > 0 => -TAU => TAU)
+        }
+        val epsilon = (if boost => TURN_MAGNITUDE => TURN_MAGNITUDE_BOOST) * delta
+        set p.swimming_angle = p.swimming_angle + epsilon
+        if p.swimming_angle > PI {
+            set p.swimming_angle = p.swimming_angle - TAU
+        }
+        if p.swimming_angle <= -PI {
+            set p.swimming_angle = p.swimming_angle + TAU
+        }
+    }
+
+    var x, y = vx(), vy()
+    if p.swimming && !p.water_jump {
+        if is_ang_defined && (math.abs(delta) < 0.01) {
+            set p.swimming_angle = pointed_angle
+        }
+        set p.swimming_accel_modifier = if is_ang_defined => 600.0 => 0.0
+        val dx, dy = R.polar(p.swimming_accel_modifier, pointed_angle)
+        set_ax((dx - (1.0 * x)) * 2.0)
+        set_ay((dy - (1.0 * y)) * 2.0)
+        ;; limit speed
+        if speed() > SWIM_SPEED {
+            set_a(-x, -y)
+        }
+        ;; natural friction
+        if !is_ang_defined {
+            set_a(-3.0 * x, -3.0 * y)
+        }
+        ;; not boosting? let's slow this penguin down!!!
+        if !boost && is_ang_defined && (speed() > (SWIM_SPEED + 10.0)) {
+            set_a(-5.0 * x, -5.0 * y)
+        }
+        ;; snapping to prevent unwanted floating
+        if !is_ang_defined && (R.length(x, y) < 100.0) {
+            set x, y = 0.0, 0.0
+        }
+        ;; turbo, using pointsign
+        val minboostspeed = 100.0
+        if boost && (speed() > minboostspeed) {
+            if speed() < SWIM_BOOST_SPEED {
+                set p.swimboosting = true
+                if is_ang_defined {
+                    set x = x + (SWIM_TO_BOOST_ACCEL * pointx)
+                    set y = y + (SWIM_TO_BOOST_ACCEL * pointy)
+                }
+            } else {
+                ;; cap on boosting
+                set_a(-x, -y)
+            }
+            set_v(x, y)
+        } else {
+            if speed() < (SWIM_SPEED + 10.0) {
+                set p.swimboosting = false
+            }
+        }
+    }
+    if p.water_jump && !p.swimming {
+        set p.swimming_angle = R.angle(x, y)
+    }
+
+    ;; snap angle dir when water jumping to avoid crazy spinning graphics...
+    if p.water_jump && !p.swimming && (math.abs(vx()) < 10.0) {
+        sprite_set_angle(degrees(p.swimming_angle))
+    } else {
+        ;; otherwise angle the sprite normally
+        val angle = if math.abs(p.swimming_angle) <= PI_2 => degrees(p.swimming_angle) => degrees(PI + p.swimming_angle)
+        sprite_set_angle(angle)
+        ;; force the speed to point in the direction Tux is going unless Tux
+        ;; is being pushed by something else
+        if p.swimming && !p.water_jump && boost && (p.boost == 0.0) && !p.velocity_override {
+            val nx, ny = R.polar(speed(), p.swimming_angle)
+            set_v(nx, ny)
+        }
+    }
+}
+
+;; `math::degrees`
+func degrees (rad) {
+    ((rad / TAU) * 360.0)
+}
+
+;; `Player::handle_input_swimming` (L1047)
+func handle_input_swimming () {
+    val pointx = (if hold(CONTROL.RIGHT) => 1.0 => 0.0) - (if hold(CONTROL.LEFT) => 1.0 => 0.0)
+    val pointy = (if hold(CONTROL.DOWN) => 1.0 => 0.0) - (if hold(CONTROL.UP) => 1.0 => 0.0)
+    swim(pointx, pointy, hold(CONTROL.JUMP))
+}
+
+;; `Player::apply_friction` (L1183): slows Tux down a little, based on
+;; where he's standing
+func apply_friction () {
+    val is_on_ground = on_ground()
+    val velx = vx()
+    if is_on_ground && (math.abs(velx) < (if p.stone => 5.0 => WALK_SPEED)) {
+        set_vx(0.0)
+        set_ax(0.0)
+        return nil
+    }
+    var friction = WALK_ACCELERATION_X
+    if p.on_ice && is_on_ground {
+        ;; we need this or else sliding on ice will cause Tux to go on for a
+        ;; very long time
+        set friction = friction * (ICE_FRICTION_MULTIPLIER * (if p.sliding => 4.0 => (if p.stone => 5.0 => 1.0)))
+    } else {
+        set friction = friction * (NORMAL_FRICTION_MULTIPLIER * (if p.sliding => 0.8 => (if p.stone => 0.4 => 1.0)))
+    }
+    ifs {
+        velx < 0 => set_ax(friction)
+        velx > 0 => set_ax(-friction)
+    }
+}
+
+;; `Player::handle_horizontal_input` (L1206)
+func handle_horizontal_input () {
+    var x, y, ax_, ay_ = vx(), vy(), 0.0, ay()
+    var dirsign = 0.0
+    if !p.duck || (vy() != 0) {
+        ifs {
+            hold(CONTROL.LEFT) && !hold(CONTROL.RIGHT) => {
+                set p.old_dir = p.dir
+                if !p.water_jump {
+                    set p.dir = :left
+                }
+                set dirsign = -1.0
+            }
+            !hold(CONTROL.LEFT) && hold(CONTROL.RIGHT) => {
+                set p.old_dir = p.dir
+                if !p.water_jump {
+                    set p.dir = :right
+                }
+                set dirsign = 1.0
+            }
+        }
+    }
+    if p.duck && (hold(CONTROL.LEFT) || hold(CONTROL.RIGHT)) {
+        set p.crawl = true
+    }
+
+    ;; player on slope -> duck? start sliding.
+    if hold(CONTROL.DOWN) && on_ground() && (p.floor_y != 0) {
+        if p.bonus == BONUS.EARTH {
+            set p.stone = true
+            set p.does_buttjump = false
+        }
+        set p.sliding = true
+        ;; silly nonsense; tuxs "unslides" back into tall tux if he's large
+        ;; and his action 'clips' through the ground
+        if is_big() {
+            set p.duck = true
+        }
+    }
+
+    if p.crawl && on_ground() && (math.abs(vx()) < WALK_SPEED) {
+        ifs {
+            hold(CONTROL.LEFT) && !hold(CONTROL.RIGHT) => {
+                set x = -WALK_SPEED
+                set p.dir = :left
+            }
+            hold(CONTROL.RIGHT) && !hold(CONTROL.LEFT) => {
+                set x = WALK_SPEED
+                set p.dir = :right
+            }
+            else => set x = 0.0
+        }
+    }
+
+    ;; (no object that is grabbed slows Tux down: `is_hampering` is false)
+    set ax_ = if (x * dirsign) < MAX_WALK_XM => (dirsign * WALK_ACCELERATION_X) => (dirsign * RUN_ACCELERATION_X)
+    ;; limit speed
+    val air = if p.bonus == BONUS.AIR => 1 => 0
+    ifs {
+        x >= (MAX_RUN_XM + (BONUS_RUN_XM * air)) => set ax_ = math.min(ax_, -OVERSPEED_DECELERATION)
+        x <= (-MAX_RUN_XM - (BONUS_RUN_XM * air)) => set ax_ = math.max(ax_, OVERSPEED_DECELERATION)
+    }
+
+    ;; we can reach WALK_SPEED without any acceleration
+    if (dirsign != 0) && (math.abs(x) < WALK_SPEED) {
+        set x = dirsign * WALK_SPEED
+    }
+    ;; check speedlimit
+    if (p.speedlimit > 0) && ((x * dirsign) >= p.speedlimit) {
+        set x = dirsign * p.speedlimit
+        set ax_ = 0.0
+    }
+
+    ;; changing directions?
+    if ((x < 0) && (dirsign > 0)) || ((x > 0) && (dirsign < 0)) {
+        if on_ground() {
+            ;; let's skid!
+            if (math.abs(x) > SKID_XM) && !SP.timer_started(p.skidding_timer) {
+                SP.timer_start(p.skidding_timer, SKID_TIME)
+                ;; dust some particles
+                val box = bbox()
+                add_particles(if p.dir == :left => R.right(box) => box.x, R.bottom(box),
+                              if p.dir == :left => 50 => -70, if p.dir == :left => 70 => -50, 260.0, 280.0)
+                set ax_ = ax_ * 2.5
+            } else {
+                set ax_ = ax_ * 2
+            }
+        } else {
+            ;; give Tux tighter air control
+            set ax_ = ax_ * 2.0
+        }
+    }
+
+    if p.on_ice && on_ground() {
+        set ax_ = ax_ * ICE_ACCELERATION_MULTIPLIER
+    }
+    ;; `get_collision_object()->get_pressure() != Vector(0.0f, 0.0f)`
+    if `:boolean tg_tux.col.pressure.x != 0.0f || tg_tux.col.pressure.y != 0.0f` {
+        set x, y, ax_, ay_ = 0.0, 0.0, 0.0, 0.0
+    }
+    set_v(x, y)
+    set_a(ax_, ay_)
+
+    ;; we get slower when not pressing any keys
+    if dirsign == 0 {
+        apply_friction()
+    }
+}
+
+;; `Player::do_cheer` (L1340)
+func do_cheer () {
+    do_duck()
+    do_backflip()
+    do_standup(false)
+}
+
+;; `Player::do_duck` (L1348)
+func do_duck () {
+    if p.duck || !is_big() {
+        return nil
+    }
+    if p.sliding {
+        val box = bbox()
+        if free_of_statics(R.rect(box.x, box.y - 32.0, R.right(box), R.bottom(box)), nil, false, TILE_SOLID) {
+            return nil
+        }
+    }
+    if !p.swimming && !p.water_jump && (vy() != 0) {
+        return nil
+    }
+    if !on_ground() || p.does_buttjump {
+        return nil
+    }
+    if adjust_height(DUCKED_TUX_HEIGHT, 0.0) {
+        set p.duck = true
+        set p.growing = false
+        set p.unduck_hurt_timer.period = 0
+    }
+}
+
+;; `Player::do_standup(bool force_standup)` (L1381)
+func do_standup (force_standup) {
+    if !p.duck || !is_big() || p.backflipping || p.stone {
+        set p.crawl = false
+        return nil
+    }
+    val box = bbox()
+    val new_bbox = R.copy(box)
+    val new_height = if p.swimming => TUX_WIDTH => BIG_TUX_HEIGHT
+    R.move(new_bbox, 0, box.h - new_height)
+    set new_bbox.h = new_height
+    if !free_of_movingstatics(new_bbox, :self) && !force_standup {
+        set p.crawl = true
+        return nil
+    }
+    ifs {
+        if p.swimming => adjust_height(TUX_WIDTH, 0.0) => adjust_height(BIG_TUX_HEIGHT, 0.0) => {
+            set p.duck = false
+            set p.crawl = false
+            set p.unduck_hurt_timer.period = 0
+        }
+        force_standup => {
+            ;; if timer is not already running, start it
+            ifs {
+                p.unduck_hurt_timer.period == 0 => SP.timer_start(p.unduck_hurt_timer, UNDUCK_HURT_TIME)
+                SP.timer_check(p.unduck_hurt_timer) => kill(false)
+            }
+        }
+    }
+}
+
+;; `Player::do_backflip` (L1416)
+func do_backflip () {
+    if !p.duck || p.crawl || !on_ground() {
+        return nil
+    }
+    set p.backflip_direction = if p.dir == :left => 1 => -1
+    set p.backflipping = true
+    do_jump(if p.bonus == BONUS.AIR => -720.0 => -580.0)
+    SP.timer_start(p.backflip_timer, TUX_BACKFLIP_TIME)
+}
+
+;; `Player::do_jump` (L1432)
+func do_jump (yspeed) {
+    if !p.can_walljump && !p.in_walljump_tile && !on_ground() && !SP.timer_started(p.coyote_timer) {
+        return nil
+    }
+    ;; jump only if it would make Tux go faster upwards
+    if p.can_walljump || (vy() > yspeed) {
+        set_vy(yspeed * (if p.sliding => 0.75 => 1.0))
+        set p.jumping = true
+        set p.on_ground_flag = false
+        set p.can_jump = false
+    }
+}
+
+;; `Player::early_jump_apex` (L1463), `do_jump_apex` (L1473)
+func early_jump_apex () {
+    if !p.jump_early_apex {
+        set p.jump_early_apex = true
+        gravity_modifier(JUMP_EARLY_APEX_FACTOR)
+    }
+}
+func do_jump_apex () {
+    if p.jump_early_apex {
+        set p.jump_early_apex = false
+        gravity_modifier(1.0)
+    }
+}
+
+;; `Player::handle_vertical_input` (L1483)
+func handle_vertical_input () {
+    ;; press jump key
+    if pressed(CONTROL.JUMP) {
+        SP.timer_start(p.jump_button_timer, JUMP_GRACE_TIME)
+    }
+    ifs {
+        hold(CONTROL.JUMP) && SP.timer_started(p.jump_button_timer) && (p.can_jump || SP.timer_started(p.coyote_timer)) => {
+            set p.jump_button_timer.period = 0
+            if p.duck && !p.sliding {
+                ;; when running, only jump a little bit; else do a backflip
+                if (vx() != 0) || hold(CONTROL.LEFT) || hold(CONTROL.RIGHT) {
+                    do_jump(-300.0)
+                } else {
+                    do_backflip()
+                }
+            } else {
+                ;; airflower allows for higher jumps; jump a bit higher if we
+                ;; are running; else do a normal jump
+                if !p.can_walljump {
+                    if p.bonus == BONUS.AIR {
+                        do_jump(if math.abs(vx()) > MAX_WALK_XM => -620.0 => -580.0)
+                    } else {
+                        do_jump(if math.abs(vx()) > MAX_WALK_XM => -580.0 => -520.0)
+                    }
+                }
+            }
+            ;; stop the coyote timer only after calling do_jump, because
+            ;; do_jump also checks for the timer
+            set p.coyote_timer.period = 0
+        }
+        ;; airflower glide only when holding jump key
+        hold(CONTROL.JUMP) && (p.bonus == BONUS.AIR) && (vy() > MAX_GLIDE_YM) => {
+            ;; glide stops if buttjump is initiated
+            if !hold(CONTROL.DOWN) {
+                set_vy(MAX_GLIDE_YM)
+                set_ay(0.0)
+            }
+        }
+        ;; let go of jump key
+        !hold(CONTROL.JUMP) => {
+            if !p.backflipping && p.jumping && (vy() < 0) {
+                set p.jumping = false
+                if p.sliding {
+                    set p.is_slidejump_falling = true
+                }
+                early_jump_apex()
+            }
+        }
+    }
+
+    if p.jump_early_apex && ((vy() >= 0) || (p.can_walljump && pressed(CONTROL.JUMP))) {
+        do_jump_apex()
+    }
+
+    ;; in case the player has pressed Down while in a certain range of air,
+    ;; enable butt jump action
+    if hold(CONTROL.DOWN) && !p.duck && is_big() && !on_ground() && !p.sliding && !p.stone {
+        if !p.wants_buttjump && !p.does_buttjump {
+            SP.timer_start(p.buttjump_timer, BUTTJUMP_WAIT_TIME)
+        }
+        set p.wants_buttjump = true
+        if SP.timer_check(p.buttjump_timer) {
+            set p.buttjump_timer.period = 0
+            set p.does_buttjump = true
+        }
+        if p.does_buttjump {
+            set_vy(BUTTJUMP_SPEED)
+        }
+    }
+    ;; when Down is not held anymore, disable butt jump
+    if !hold(CONTROL.DOWN) {
+        set p.wants_buttjump, p.does_buttjump, p.buttjump_stomp = false, false, false
+    }
+
+    ;; the real walljumping magic
+    if pressed(CONTROL.JUMP) && p.can_walljump && !p.backflipping {
+        set_vx(if p.bonus == BONUS.AIR => (if p.on_left_wall => 480.0 => -480.0) => (if p.on_left_wall => 380.0 => -380.0))
+        do_jump(-520.0)
+    }
+    set_ay(0.0)
+}
+
+;; `Player::handle_input` (L1581)
+func handle_input () {
+    if p.ghost_mode {
+        handle_input_ghost()
+        return nil
+    }
+    if p.climbing {
+        handle_input_climbing()
+        return nil
+    }
+    if p.stone {
+        handle_input_rolling()
+        return nil
+    }
+    ifs {
+        p.swimming   => handle_input_swimming()
+        p.water_jump => swim(0.0, 0.0, false)
+    }
+    if !p.swimming {
+        if !p.water_jump && !p.backflipping && !p.sliding {
+            sprite_set_angle(0.0)
+        }
+        gravity_modifier(if !p.jump_early_apex => 1.0 => JUMP_EARLY_APEX_FACTOR)
+    }
+
+    ;; peeking
+    if !hold(CONTROL.PEEK_LEFT) && !hold(CONTROL.PEEK_RIGHT) {
+        set p.peeking_x = :auto
+    }
+    if !hold(CONTROL.PEEK_UP) && !hold(CONTROL.PEEK_DOWN) {
+        set p.peeking_y = :auto
+    }
+    ifs {
+        pressed(CONTROL.PEEK_LEFT)  => set p.peeking_x = :left
+        pressed(CONTROL.PEEK_RIGHT) => set p.peeking_x = :right
+    }
+    ifs {
+        pressed(CONTROL.PEEK_UP)   => set p.peeking_y = :up
+        pressed(CONTROL.PEEK_DOWN) => set p.peeking_y = :down
+    }
+
+    ;; handle horizontal movement
+    if !p.backflipping && !p.stone && !p.swimming && !p.sliding {
+        handle_horizontal_input()
+    }
+    ;; jump/jumping?
+    if on_ground() {
+        set p.can_jump = true
+    }
+    ;; handle vertical movement
+    if !p.stone && !p.swimming {
+        handle_vertical_input()
+    }
+
+    ;; grabbing
+    val just_grabbed = try_grab()
+
+    ;; (shoot: no bullets yet; `count_active_bullets` is 0, and a shot only
+    ;; sets the direction when swimming)
+    if pressed(CONTROL.ACTION) && ((p.bonus == BONUS.FIRE) || (p.bonus == BONUS.ICE)) && !just_grabbed {
+        if p.swimming || p.water_jump {
+            set p.dir = if (math.abs(p.swimming_angle) <= PI_2) || (p.water_jump && (math.abs(vx()) < 10.0)) => :right => :left
+        }
+    }
+
+    ;; turn to stone
+    if hold(CONTROL.DOWN) && !p.does_buttjump && SP.timer_started(p.coyote_timer) && !p.swimming &&
+       (math.abs(vx()) > 150.0) && (p.bonus == BONUS.EARTH) && !p.growing
+    {
+        gravity_modifier(1.0)       ;; undo jump_early_apex
+        adjust_height(TUX_WIDTH, 0.0)
+        set p.stone = true
+        set p.swimming, p.sliding, p.was_crawling_before_slide = false, false, false
+        set p.crawl, p.duck = false, false
+    }
+    if p.stone {
+        apply_friction()
+    }
+
+    ;; duck or standup!
+    ifs {
+        ((pressed(CONTROL.DOWN) && !p.growing && !p.stone) ||
+         ((p.duck || p.wants_buttjump || p.crawl) && hold(CONTROL.DOWN))) &&
+         !p.swimming && !p.sliding && !p.stone && !p.growing => do_duck()
+        !p.sliding && !p.growing => do_standup(false)
+    }
+
+    ;; drop grabbed object when releasing the Action button
+    if !hold(CONTROL.ACTION) && p.grabbed && !just_grabbed {
+        val g = p.grabbed
+        val grabbed_bbox = obj_bbox(g)
+        val box = bbox()
+        val dest = R.sized(0.0, 0.0, 0.0, 0.0)
+        ;; move the grabbed object a bit away from tux
+        if p.swimming || p.water_jump {
+            R.set_bottom(dest, R.bottom(box) + (math.sin(p.swimming_angle) * 32.0))
+            R.set_top(dest, R.bottom(dest) - grabbed_bbox.h)
+            R.set_left(dest, box.x + (math.cos(p.swimming_angle) * 32.0))
+            R.set_right(dest, dest.x + grabbed_bbox.w)
+        } else {
+            val head = R.grown(box, -2.0, -2.0)
+            R.set_top(head, box.y - 2.0)
+            if (is_big() && !p.duck) || free_of_statics(head, g, true, TILE_SOLID) {
+                R.set_bottom(dest, box.y + (box.h * 0.66666))
+            } else {
+                R.set_bottom(dest, R.bottom(box) + 2.0)
+            }
+            R.set_top(dest, R.bottom(dest) - grabbed_bbox.h)
+            if p.dir == :left {
+                R.set_right(dest, box.x - 1)
+                R.set_left(dest, R.right(dest) - grabbed_bbox.w)
+            } else {
+                R.set_left(dest, R.right(box) + 1)
+                R.set_right(dest, dest.x + grabbed_bbox.w)
+            }
+        }
+        if free_of_tiles(dest, true, TILE_SOLID) && free_of_statics(dest, g, true, TILE_SOLID) {
+            val dx, dy = dest.x, dest.y
+            `tx_obj_set_pos(tg_objs[$g.u.i-1], tx_vec((float) a_dbl($dx), (float) a_dbl($dy)));`
+            ungrab(g, ifs {
+                hold(CONTROL.UP)   => :up
+                hold(CONTROL.DOWN) => :down
+                p.swimming || p.water_jump => if math.abs(p.swimming_angle) <= PI_2 => :right => :left
+                else => p.dir
+            })
+            set p.grabbed = nil
+            set p.released_object = true
+        }
+    }
+    if !hold(CONTROL.ACTION) && p.released_object {
+        set p.released_object = false
+    }
+
+    ;; stop backflipping at will
+    if p.backflipping && !hold(CONTROL.JUMP) && !SP.timer_started(p.backflip_timer) {
+        stop_backflipping()
+    }
+
+    ifs {
+        p.sliding => {
+            adjust_height(DUCKED_TUX_HEIGHT, 0.0)
+            slide()
+        }
+        !p.sliding && SP.timer_started(p.coyote_timer) && !SP.timer_started(p.skidding_timer) &&
+        ((p.floor_y != 0) || hold(CONTROL.LEFT) || hold(CONTROL.RIGHT)) &&
+        pressed(CONTROL.DOWN) && (math.abs(vx()) > 1.0) && (p.bonus != BONUS.EARTH) => {
+            sideways_push(if p.dir == :left => -100.0 => 100.0)
+            adjust_height(DUCKED_TUX_HEIGHT, 0.0)
+            slide()
+        }
+    }
+}
+
+;; the session: the grabbed object at `x`, `y`, and let go toward `d`
+func grab (id, x, y) {
+    emit @:global :player [:grab, id, x, y, p.dir]
+}
+func ungrab (id, d) {
+    emit @:global :player [:ungrab, id, d]
+}
+
+;; `Player::position_grabbed_object` (L1803)
+func position_grabbed_object (teleport) {
+    val g = p.grabbed
+    if !g {
+        return nil
+    }
+    val ob = obj_bbox(g)
+    val box = bbox()
+    var x, y
+    if !p.swimming && !p.water_jump {
+        ;; position where we will hold the lower-inner corner
+        set x = box.x + (box.w / 2)
+        set y = box.y + (box.h * 0.66666)
+        ;; adjust to find the grabbed object's upper-left corner
+        if p.dir == :left {
+            set x = x - ob.w
+        }
+        set y = y - ob.h
+    } else {
+        set x = box.x + (math.cos(p.swimming_angle) * 32.0)
+        set y = box.y + (math.sin(p.swimming_angle) * 32.0)
+    }
+    if teleport {
+        `tx_obj_set_pos(tg_objs[$g.u.i-1], tx_vec((float) a_dbl($x), (float) a_dbl($y)));`
+    }
+    grab(g, x, y)
+}
+
+;; `Player::try_grab` (L1835): the first object of the sector that can be
+;; grabbed there (game/tux.h, `tg_find_portable`)
+func try_grab () {
+    if hold(CONTROL.ACTION) && !p.grabbed && (p.duck == p.crawl) && !p.released_object {
+        val box = bbox()
+        var x, y
+        if !p.swimming && !p.water_jump {
+            set x = if p.dir == :left => (box.x - 5) => (R.right(box) + 5)
+            set y = R.bottom(box) - 16
+        } else {
+            set x = (box.x + 16.0) + (math.cos(p.swimming_angle) * 48.0)
+            set y = (box.y + 16.0) + (math.sin(p.swimming_angle) * 48.0)
+        }
+        val id = ```:number ({
+            TxObj* o = tg_find_portable(tx_vec((float) a_dbl($x), (float) a_dbl($y)));
+            o ? o->id : 0;
+        })```
+        if id > 0 {
+            if p.climbing {
+                stop_climbing()
+            }
+            set p.grabbed = id
+            position_grabbed_object(false)
+            return true
+        }
+    }
+    false
+}
+
+;; `Player::handle_input_ghost` (L1885)
+func handle_input_ghost () {
+    var x, y = 0.0, 0.0
+    if hold(CONTROL.LEFT) {
+        set p.dir = :left
+        set x = x - (MAX_RUN_XM * 2)
+    }
+    if hold(CONTROL.RIGHT) {
+        set p.dir = :right
+        set x = x + (MAX_RUN_XM * 2)
+    }
+    if hold(CONTROL.UP) {
+        set y = y - (MAX_RUN_XM * 2)
+    }
+    if hold(CONTROL.DOWN) {
+        set y = y + (MAX_RUN_XM * 2)
+    }
+    if hold(CONTROL.ACTION) {
+        set_ghost_mode(false)
+    }
+    val s = if hold(CONTROL.JUMP) => 2.5 => 1.0
+    set_v(x * s, y * s)
+    set_a(0.0, 0.0)
+}
+
+;; `Player::set_bonus` (L1982): like add_bonus, but can also downgrade the
+;; bonus items carried
+func set_bonus (bonus, animate) {
+    if p.dying {
+        return false
+    }
+    if (p.bonus == BONUS.NONE) && ((bonus != BONUS.NONE) || p.stone) {
+        if !p.swimming && !p.sliding {
+            if !adjust_height(BIG_TUX_HEIGHT, 0.0) {
+                return false
+            }
+        }
+        ifs {
+            animate => {
+                set p.growing = true
+                sprite_set_action(ifs {
+                    p.climbing => "climbgrow"
+                    p.swimming => "swimgrow"
+                    p.sliding  => "slidegrow"
+                    else       => "grow"
+                }, 1)
+            }
+            ;; force-change Tux's sprite immediately when growing up
+            bonus == BONUS.GROWUP => set p.reset_action = true
+        }
+    }
+    if bonus == BONUS.NONE {
+        if !adjust_height(SMALL_TUX_HEIGHT, 0.0) {
+            return false
+        }
+        if p.does_buttjump {
+            set p.does_buttjump = false
+        }
+    }
+    if bonus > BONUS.GROWUP {
+        if !SP.timer_started(p.second_growup_sound_timer) && (bonus != p.bonus) {
+            SP.timer_start(p.second_growup_sound_timer, 0.5)
+        }
+    }
+    set p.bonus = bonus
+    mirror()
+    true
+}
+
+;; `Player::add_bonus` (L1965): picks up a bonus, taking care not to pick
+;; up lesser bonus items than we already have
+func add_bonus (bonus, animate) {
+    ifs {
+        ;; always ignore NO_BONUS
+        bonus == BONUS.NONE => true
+        ;; ignore GROWUP_BONUS if we're already big
+        (bonus == BONUS.GROWUP) && (p.bonus != BONUS.NONE) => true
+        else => set_bonus(bonus, animate)
+    }
+}
+
+;; `Player::kick` (L2050)
+func kick () {
+    SP.timer_start(p.kick_timer, KICK_TIME)
+}
+
+;; `Player::collision_tile` (L2349)
+func collision_tile (attrs) {
+    if (attrs & TILE_HURTS) != 0 {
+        if (attrs & TILE_UNISOLID) != 0 {
+            kill(false)
+        } else {
+            val hurtbox = R.grown(bbox(), -6.0, -6.0)
+            if !free_of_tiles(hurtbox, false, TILE_HURTS) {
+                kill(false)
+            }
+        }
+    }
+    if (attrs & TILE_WALLJUMP) != 0 {
+        set p.in_walljump_tile = true
+    }
+    if (attrs & TILE_ICE) != 0 {
+        set p.ice_this_frame = true
+        set p.on_ice = true
+    }
+}
+
+;; `Player::handle_collision_logic` (L2383): the sides of the hit as HIT.*,
+;; and the normal of the slope
+func handle_collision_logic (bits, nx, ny) {
+    ifs {
+        (bits & HIT.BOTTOM) != 0 => {
+            if vy() > 0 {
+                set_vy(0.0)
+            }
+            if !p.swimming {
+                set p.on_ground_flag = true
+            }
+            set p.floor_x, p.floor_y = nx, ny
+            set p.is_slidejump_falling = false
+            set p.slidejumping = false
+            ;; butt jump landed
+            if p.does_buttjump {
+                ;; don't boing if on a slope: m_does_buttjump is processed in
+                ;; slide()
+                if !(on_ground() && (p.floor_y != 0)) {
+                    ;; the buttjump
+                    set p.does_buttjump = false
+                    set p.buttjump_stomp = true
+                    set_vy(-300.0)
+                    set p.on_ground_flag = false
+                    val box = bbox()
+                    add_particles(R.right(box), R.bottom(box), 50, 70, 260.0, 280.0)
+                    add_particles(box.x, R.bottom(box), -70, -50, 260.0, 280.0)
+                    C.shake(0.1, 0.0, 10.0)
+                }
+            }
+        }
+        (bits & HIT.TOP) != 0 => {
+            if vy() < 0 {
+                set_vy(0.2)
+            }
+        }
+    }
+    val left, right = (bits & HIT.LEFT) != 0, (bits & HIT.RIGHT) != 0
+    if p.stone && (p.floor_y == 0) && (((vx() < -MAX_RUN_XM) && left) || ((vx() > MAX_RUN_XM) && right)) {
+        set_ax(0.0)
+        set_vx(0.0)
+        stop_rolling(true)
+    }
+    if (left || right) && (nx == 0) {
+        set_vx(0.0)
+    }
+    if (bits & HIT.CRUSH) != 0 {
+        kill(true)
+    }
+    if (left && (p.boost < 0.0)) || (right && (p.boost > 0.0)) {
+        set p.boost = 0.0
+    }
+}
+
+;; `Player::collision` (L2454): `kind` is a KIND, `other` the id of the
+;; other object, `group` its group; the response is a HIT.ABORT, CONTINUE
+;; or FORCE
+func collision (kind, other, group, bits, nx, ny) {
+    if kind == KIND.BULLET {
+        return HIT.FORCE
+    }
+    if kind == KIND.PLAYER {
+        return HIT.ABORT
+    }
+    if (bits & (HIT.LEFT | HIT.RIGHT)) != 0 {
+        try_grab()              ;; grab objects right now, in update it will be too late
+    }
+    if group == GROUP.TOUCHABLE {
+        if (kind == KIND.TRIGGER) && !p.deactivated {
+            if pressed(CONTROL.UP) {
+                emit @:global :player [:trigger, other, `:number TX_EVENT_ACTIVATE`]
+            }
+        }
+        return HIT.FORCE
+    }
+    if kind == KIND.BADGUY {
+        if p.is_intentionally_safe || SP.timer_started(p.post_damage_safety_timer) ||
+           SP.timer_started(p.temp_safety_timer) || SP.timer_started(p.invincible_timer)
+        {
+            return HIT.FORCE
+        }
+        if p.stone {
+            return HIT.ABORT
+        }
+        ;; (no frozen badguys yet)
+    }
+    HIT.CONTINUE
+}
+
+;; `Player::set_pos_reset` (L2623): set Tux's position, reset state and
+;; velocity
+func set_pos_reset (x, y) {
+    set_pos_col(x, y)
+    ;; reset size to get correct hitbox if Tux was eg. ducked before moving
+    set_size(TUX_WIDTH, if is_big() => BIG_TUX_HEIGHT => SMALL_TUX_HEIGHT)
+    set p.duck = false
+    stop_backflipping()
+    set p.last_ground_y = y
+    if p.climbing {
+        stop_climbing()
+    }
+    ;; make sure objects following Tux move directly with him
+    position_grabbed_object(true)
+    physic_reset()
+}
+
+;; `Player::make_invincible` (L2511), `make_temporarily_safe` (L2520)
+func make_invincible () {
+    SP.timer_start(p.invincible_timer, TUX_INVINCIBLE_TIME)
+}
+func make_temporarily_safe (t) {
+    SP.timer_start(p.temp_safety_timer, t)
+}
+
+;; `Player::kill` (L2526): hurts Tux; if completely is true, he will be
+;; killed even if he had "grow" or a superior bonus
+func kill (completely) {
+    if p.dying || p.deactivated || p.winning {
+        return nil
+    }
+    if !completely && (p.is_intentionally_safe || SP.timer_started(p.post_damage_safety_timer) ||
+                       SP.timer_started(p.temp_safety_timer) || SP.timer_started(p.invincible_timer))
+    {
+        return nil
+    }
+    set p.growing = false
+    if p.climbing {
+        stop_climbing()
+    }
+    set_vx(0.0)
+    set p.boost = 0.0
+    sprite_set_angle(0.0)
+
+    if !completely && is_big() {
+        set p.reset_action = true
+        ifs {
+            p.bonus > BONUS.GROWUP => {
+                SP.timer_start(p.post_damage_safety_timer, TUX_SAFE_TIME)
+                set_bonus(BONUS.GROWUP, true)
+            }
+            p.bonus == BONUS.GROWUP => {
+                SP.timer_start(p.post_damage_safety_timer, TUX_SAFE_TIME)
+                set p.duck = false
+                set p.crawl = false
+                stop_backflipping()
+                set_bonus(BONUS.NONE, true)
+            }
+        }
+    } else {
+        ;; (no session that prevents the death)
+        if p.stone {
+            stop_rolling(false)
+        }
+        enable_gravity(true)
+        gravity_modifier(1.0)       ;; undo jump_early_apex
+        set p.post_damage_safety_timer.period = 0
+        set p.temp_safety_timer.period = 0
+        set p.invincible_timer.period = 0
+        set_a(0.0, 0.0)
+        set_v(0.0, -700.0)
+        set_bonus(BONUS.NONE, true)
+        set p.dying = true
+        set p.duck, p.crawl = false, false
+        SP.timer_start(p.dying_timer, 3.0)
+        set_group(GROUP.DISABLED)
+        ;; (no players alive, no checkpoint: no falling coins, no fade)
+    }
+    mirror()
+}
+
+;; `Player::set_pos` (L2612)
+func set_pos (x, y) {
+    set_pos_col(x, y)
+    ;; make sure objects following Tux move directly with him
+    position_grabbed_object(true)
+}
+
+;; `Player::check_bounds` (L2646)
+func check_bounds () {
+    ;; keep tux in sector bounds
+    if bbox().x < 0 {
+        ;; lock Tux to the size of the level, so that he doesn't fall off
+        ;; the left side
+        set_pos_col(0, bbox().y)
+    }
+    do {
+        val box = bbox()
+        if R.right(box) > sector_width() {
+            set_pos_col(sector_width() - box.w, box.y)
+        }
+    }
+    ;; if Tux is swimming, don't allow him to go below the sector
+    do {
+        val box = bbox()
+        if p.swimming && !p.ghost_mode && is_alive() && (R.bottom(box) > sector_height()) {
+            set_pos_col(box.x, sector_height() - box.h)
+        }
+    }
+    ;; fallen out of the level?
+    if (bbox().y > sector_height()) && !p.ghost_mode && !SP.timer_started(p.temp_safety_timer) {
+        kill(true)
+    }
+}
+
+;; `Player::add_velocity` (L2679)
+func add_velocity (x, y) {
+    set_v(vx() + x, vy() + y)
+}
+
+;; `Player::bounce` (L2698)
+func bounce () {
+    if p.bonus != BONUS.AIR {
+        set_vy(if hold(CONTROL.JUMP) => -520.0 => -300.0)
+    } else {
+        set_vy(if hold(CONTROL.JUMP) => -580.0 => -340.0)
+    }
+}
+
+;; `Player::activate` (L2710), `deactivate` (L2718), `set_dir` (L2748)
+func activate () {
+    set p.deactivated = false
+}
+func deactivate () {
+    if p.deactivated {
+        return nil
+    }
+    set p.deactivated = true
+    set_v(0.0, 0.0)
+    set_ax(0.0)
+    set_ay(0.0)
+    if p.climbing {
+        stop_climbing()
+    }
+}
+func set_dir (right) {
+    set p.dir = if right => :right => :left
+}
+
+;; `Player::set_ghost_mode` (L2754)
+func set_ghost_mode (enable) {
+    if p.ghost_mode == enable {
+        return nil
+    }
+    if p.climbing {
+        stop_climbing()
+    }
+    ungrab_object()
+    set p.ghost_mode = enable
+    set_group(if enable => GROUP.DISABLED => GROUP.MOVING)
+    enable_gravity(!enable)
+}
+
+;; `Player::stop_climbing` (L2795)
+func stop_climbing () {
+    if !p.climbing {
+        return nil
+    }
+    set p.climbing = nil
+    ungrab_object()
+    enable_gravity(true)
+    set_v(0.0, 0.0)
+    set_a(0.0, 0.0)
+    ifs {
+        hold(CONTROL.JUMP) && !hold(CONTROL.DOWN) => {
+            set p.on_ground_flag = true
+            set p.jump_early_apex = false
+            do_jump(if p.bonus == BONUS.AIR => -540.0 => -480.0)
+        }
+        hold(CONTROL.UP) => {
+            set p.on_ground_flag = true
+            do_jump(-300.0)
+        }
+    }
+}
+
+;; `Player::handle_input_climbing` (L2820): `p.climbing` is the id of the
+;; object climbed
+func handle_input_climbing () {
+    var x, y = 0.0, 0.0
+    val ob = obj_bbox(p.climbing)
+    val box = bbox()
+    if hold(CONTROL.LEFT) && (box.x > ob.x) {
+        set p.dir = :left
+        set x = x - MAX_CLIMB_XM
+    }
+    if hold(CONTROL.RIGHT) && (R.right(box) < R.right(ob)) {
+        set p.dir = :right
+        set x = x + MAX_CLIMB_XM
+    }
+    if hold(CONTROL.UP) && (box.y > ob.y) {
+        set y = y - MAX_CLIMB_YM
+    }
+    if hold(CONTROL.DOWN) && (R.bottom(box) < R.bottom(ob)) {
+        set y = y + MAX_CLIMB_YM
+    }
+    if hold(CONTROL.JUMP) {
+        if p.can_jump {
+            stop_climbing()
+            return nil
+        }
+    } else {
+        set p.can_jump = true
+    }
+    set_v(x, y)
+    set_a(0.0, 0.0)
+}
+
+;; `Player::handle_input_rolling` (L2857)
+func handle_input_rolling () {
+    ;; handle exiting
+    if p.stone {
+        ifs {
+            !hold(CONTROL.DOWN)       => stop_rolling(false)
+            p.bonus != BONUS.EARTH    => stop_rolling(true)
+        }
+    }
+    ;; handle jumping
+    if pressed(CONTROL.JUMP) {
+        SP.timer_start(p.jump_button_timer, JUMP_GRACE_TIME)
+    }
+    ifs {
+        hold(CONTROL.JUMP) && SP.timer_started(p.jump_button_timer) && (p.can_jump || SP.timer_started(p.coyote_timer)) => {
+            set p.jump_button_timer.period = 0
+            do_jump(-450.0)
+            set p.coyote_timer.period = 0
+        }
+        ;; let go of jump key
+        !hold(CONTROL.JUMP) => {
+            if !p.backflipping && p.jumping && (vy() < 0) {
+                set p.jumping = false
+                early_jump_apex()
+            }
+        }
+    }
+    if p.jump_early_apex && (vy() >= 0) {
+        do_jump_apex()
+    }
+
+    ;; handle x-movement
+    if math.abs(vx()) > MAX_STONE_SPEED {
+        set_ax(-vx())
+    } else {
+        ;; slope velocity
+        var sx = 0.0
+        if p.floor_y != 0 {
+            if p.floor_x > 0.0 {
+                set sx = (if p.dir == :left => STONE_UP_ACCELERATION => STONE_DOWN_ACCELERATION) * math.abs(p.floor_x)
+            }
+            if p.floor_x < 0.0 {
+                set sx = (if p.dir == :right => -STONE_UP_ACCELERATION => -STONE_DOWN_ACCELERATION) * math.abs(p.floor_x)
+            }
+        }
+        ;; key velocity
+        val ax_ = ifs {
+            hold(CONTROL.LEFT) && !hold(CONTROL.RIGHT) => {
+                set p.dir = :left
+                -STONE_KEY_ACCELERATION
+            }
+            hold(CONTROL.RIGHT) && !hold(CONTROL.LEFT) => {
+                set p.dir = :right
+                STONE_KEY_ACCELERATION
+            }
+            else => 0.0
+        }
+        if hold(CONTROL.RIGHT) || hold(CONTROL.LEFT) || (p.floor_y != 0.0) {
+            set_ax(ax_ + sx)
+        } else {
+            apply_friction()
+        }
+    }
+}
+
+;; `Player::stop_backflipping` (L2942)
+func stop_backflipping () {
+    set p.backflipping = false
+    set p.backflip_direction = 0
+    sprite_set_angle(0.0)
+}
+
+;; `Player::sideways_push` (L2983)
+func sideways_push (delta) {
+    set p.boost = delta
+}
+
+;; `Player::ungrab_object` (L2989): ungrabs the currently grabbed object,
+;; if any
+func ungrab_object () {
+    if !p.grabbed {
+        return nil
+    }
+    ungrab(p.grabbed, p.dir)
+    set p.grabbed = nil
+    mirror()
+}
+
+;; `Player::stop_rolling` (L3125)
+func stop_rolling (violent) {
+    sprite_set_angle(0.0)
+    if !p.swimming && !p.water_jump && !p.sliding && !p.duck {
+        if !adjust_height(BIG_TUX_HEIGHT, 0.0) {
+            adjust_height(BIG_TUX_HEIGHT, 10.0)
+            do_duck()
+        }
+    }
+    if violent {
+        ;; the rocks: graphicsRandom draws the vertical speed first, as the
+        ;; arguments of the official build (see game/player.h)
+        loop in 5 {
+            rand_f(-200.0, -150.0)
+            rand_f(-100.0, 100.0)
+            rand_f(-100.0, 100.0)
+        }
+    }
+    set p.stone = false
+}
+
+;; ---------------------------------------------------------------------
+;; `Player::update` (L384)
+
+func update (dt) {
+    check_bounds()
+
+    ;; catch-all for other circumstances in which Tux's hitbox can't be
+    ;; properly adjusted
+    if is_big() && !p.duck && !p.swimming && !p.water_jump && !p.backflipping && !p.sliding && !p.stone &&
+       !adjust_height(BIG_TUX_HEIGHT, 0.0)
+    {
+        ;; force Tux's box up a little in order to not phase into floor
+        adjust_height(BIG_TUX_HEIGHT, 10.0)
+    }
+    if p.velocity_override && (speed() < SWIM_BOOST_SPEED) {
+        set p.velocity_override = false
+    }
+
+    ;; handling of swimming
+    if !p.ghost_mode {
+        if p.no_water {
+            if p.swimming {
+                set p.water_jump = true
+                if (vy() > -350.0) && hold(CONTROL.UP) {
+                    set_vy(-350.0)
+                }
+            }
+            set p.swimming = false
+        }
+        if (on_ground() || p.climbing || p.does_buttjump) && p.water_jump {
+            ifs {
+                is_big() && !p.stone && !adjust_height(BIG_TUX_HEIGHT, 0.0) => {
+                    ;; force Tux's box up a little in order to not phase into
+                    ;; floor
+                    adjust_height(BIG_TUX_HEIGHT, 10.0)
+                    do_duck()
+                }
+                !is_big() || (p.stone && !p.growing) => adjust_height(SMALL_TUX_HEIGHT, 0.0)
+            }
+            set p.dir = if vx() >= 0.0 => :right => :left
+            set p.water_jump = false
+            set p.swimboosting = false
+        }
+        set p.no_water = true
+
+        if (p.swimming || p.water_jump) && is_big() {
+            set_size(TUX_WIDTH, TUX_WIDTH)
+            adjust_height(TUX_WIDTH, 0.0)
+        }
+        val box = bbox()
+        val swim_here_box = R.copy(box)
+        R.set_bottom(swim_here_box, R.bottom(box) - 16.0)
+        val can_swim_here = !free_of_tiles(swim_here_box, true, TILE_WATER)
+
+        if p.swimming {
+            if can_swim_here {
+                set p.no_water = false
+            } else {
+                set p.swimming = false
+                set p.water_jump = true
+                if (vy() > -350.0) && hold(CONTROL.UP) {
+                    set_vy(-350.0)
+                }
+            }
+            if SP.timer_check(p.bubble_timer) {
+                ;; the bubbles are not drawn: only their random numbers
+                val num_bubbles = rand_i(1, 3)
+                loop in num_bubbles {
+                    rand_i(0, 2)
+                    if num_bubbles > 1 {
+                        rand_f(-5.0, 5.0)
+                        rand_f(-5.0, 5.0)
+                    }
+                }
+                ;; restart the timer for the next wave of bubbles
+                SP.timer_start(p.bubble_timer, 0.8 + rand_f(0.0, 0.6))
+            }
+        } else {
+            if can_swim_here && !p.climbing {
+                if p.stone {
+                    stop_rolling(true)
+                }
+                set p.sliding, p.slidejumping, p.was_crawling_before_slide = false, false, false
+                set p.no_water, p.water_jump = false, false
+                set p.swimming = true
+                set p.swimming_angle = R.angle(vx(), vy())
+                if is_big() {
+                    adjust_height(TUX_WIDTH, 0.0)
+                }
+                set p.wants_buttjump, p.does_buttjump, p.backflipping = false, false, false
+                set p.dir = if vx() > 0 => :left => :right
+            }
+        }
+    }
+
+    if p.dying && SP.timer_check(p.dying_timer) {
+        set_bonus(BONUS.NONE, true)
+        set p.dead = true
+        return nil
+    }
+
+    if !p.dying && !p.deactivated {
+        handle_input()
+    }
+
+    ;; wallclinging and walljumping
+    do {
+        val box = bbox()
+        val wallclingleft = R.copy(box)
+        R.set_left(wallclingleft, wallclingleft.x - 8.0)
+        set p.on_left_wall = !free_of_statics(wallclingleft, nil, false, TILE_SOLID)
+        val wallclingright = R.copy(box)
+        R.set_right(wallclingright, R.right(wallclingright) + 8.0)
+        set p.on_right_wall = !free_of_statics(wallclingright, nil, false, TILE_SOLID)
+    }
+    set p.can_walljump = (p.on_right_wall || p.on_left_wall) && !on_ground() && !p.swimming && p.in_walljump_tile && !p.stone
+    if p.can_walljump && (hold(CONTROL.LEFT) || hold(CONTROL.RIGHT)) && (vy() >= 0.0) && !pressed(CONTROL.JUMP) {
+        set_vy(MAX_WALLCLING_YM)
+        set_ay(0.0)
+        if p.water_jump {
+            adjust_height(if is_big() => BIG_TUX_HEIGHT => SMALL_TUX_HEIGHT, 0.0)
+            set p.water_jump = false
+            set p.swimboosting = false
+        }
+        if p.sliding {
+            adjust_height(if is_big() => BIG_TUX_HEIGHT => SMALL_TUX_HEIGHT, 0.0)
+            set p.sliding = false
+            set p.slidejumping = false
+        }
+    }
+    set p.in_walljump_tile = false
+
+    ;; roll the sprite if Tux is rolling (and not growing): this
+    ;; get_movement integrates the velocity a first time; the one below
+    ;; does it again; get_angle() is called first
+    if p.stone && !p.growing {
+        val f = if p.floor_x != p.floor_x => 1.0 => math.cos(p.floor_x)    ;; isnan
+        val angle = sprite_get_angle()
+        val rx, _ = get_movement(dt)
+        sprite_set_angle(angle + ((((rx * 3.141592653898) / 2.0)) / f))
+    }
+
+    ;; extend/shrink tux collision rectangle so that we fall through/walk
+    ;; over 1 tile holes
+    set_width(if math.abs(vx()) > MAX_WALK_XM => RUNNING_TUX_WIDTH => TUX_WIDTH)
+
+    ;; on downward slopes, adjust vertical velocity so tux walks smoothly
+    ;; down
+    if on_ground() && !p.swimming && !p.dying {
+        if p.floor_y != 0 {
+            if (p.floor_x * vx()) >= 0 {
+                set_vy((math.abs(vx()) * math.abs(p.floor_x)) + 100.0)
+            }
+        }
+    }
+
+    ;; handle backflipping
+    if p.backflipping && !p.dying {
+        ;; prevent player from changing direction when backflipping
+        set p.dir = if p.backflip_direction == 1 => :left => :right
+        if SP.timer_started(p.backflip_timer) {
+            set_vx(100.0 * p.backflip_direction)
+        }
+    }
+
+    if on_ground() {
+        SP.timer_start(p.coyote_timer, COYOTE_TIME * (if p.sliding || p.stone => 2.0 => 1.0))
+    }
+
+    ;; set fall mode...
+    if on_ground() {
+        set p.fall_mode = :on_ground
+        set p.last_ground_y = bbox().y
+    } else {
+        ifs {
+            bbox().y > p.last_ground_y => set p.fall_mode = :falling
+            p.fall_mode == :on_ground  => set p.fall_mode = :jumping
+        }
+    }
+
+    ;; check if we landed
+    if on_ground() {
+        set p.jumping = false
+        if p.backflipping && (SP.timer_gone(p.backflip_timer) > 0.15) {
+            set p.backflipping = false
+            set p.backflip_direction = 0
+            set_vx(0.0)
+            if !p.stone && !p.sliding {
+                sprite_set_angle(0.0)
+            }
+            ;; if controls are currently deactivated, we take care of
+            ;; standing up ourselves
+            if p.deactivated {
+                do_standup(false)
+            }
+        }
+    }
+
+    if SP.timer_check(p.second_growup_sound_timer) {
+        set p.second_growup_sound_timer.period = 0
+    }
+
+    if p.boost != 0.0 {
+        val sign = p.boost < 0          ;; `signbit`
+        set p.boost = (if sign => -1.0 => 1.0) * (math.abs(p.boost) - (dt * BOOST_DECREASE_RATE))
+        if (p.boost < 0) != sign {
+            set p.boost = 0.0
+        }
+    }
+
+    ;; calculate movement for this frame
+    val mx, my = get_movement(dt)
+    set_movement(mx + (p.boost * dt), my + 0)
+
+    if p.grabbed && !p.dying {
+        position_grabbed_object(false)
+    }
+    if p.dying {
+        ungrab_object()
+    }
+    if !p.ice_this_frame && on_ground() {
+        set p.on_ice = false
+    }
+
+    ;; when invincible, spawn particles (their random numbers)
+    if SP.timer_started(p.invincible_timer) {
+        if rand_i(0, 2) == 0 {
+            val box = bbox()
+            rand_f(box.x + 0, R.right(box) - 0)
+            rand_f(box.y + 0, R.bottom(box) - 0)
+        }
+    }
+
+    if p.growing {
+        if !sprite.enabled || sprite.animation_done() {
+            set p.growing = false
+        }
+    }
+
+    ;; when climbing animate only while moving
+    if p.climbing && sprite.enabled {
+        ifs {
+            (vx() == 0) && (vy() == 0) => sprite.pause()
+            !p.growing => sprite.resume()
+        }
+    }
+
+    if (p.floor_y < 0.0) && p.crawl && !p.stone {
+        set p.crawl = false
+        set p.sliding = true
+        set p.was_crawling_before_slide = true
+    }
+
+    ;; sliding
+    if p.sliding {
+        var sliding_angle = 0.0
+        if on_ground() {
+            val floor_angle = if p.floor_y != 0.0 => (degrees(R.angle(p.floor_x, p.floor_y)) + 90.0) => 0.0
+            if p.target_sliding_angle != floor_angle {
+                val current_velocity = speed()
+                val max_velocity = 500.0
+                val rotation_time = MIN_SLIDE_ROTATING_TIME +
+                    ((1.0 - (math.min(max_velocity, current_velocity) / max_velocity)) *
+                     (MAX_SLIDE_ROTATING_TIME - MIN_SLIDE_ROTATING_TIME))
+                set p.last_sliding_angle = p.current_sliding_angle
+                set p.target_sliding_angle = floor_angle
+                SP.timer_start(p.sliding_rotation_timer, rotation_time)
+            }
+            if SP.timer_started(p.sliding_rotation_timer) {
+                val progress = SP.timer_gone(p.sliding_rotation_timer) / p.sliding_rotation_timer.period
+                val angle_difference = p.target_sliding_angle - p.last_sliding_angle
+                set p.current_sliding_angle = p.last_sliding_angle + (angle_difference * progress)
+                set sliding_angle = p.current_sliding_angle
+            } else {
+                set p.last_sliding_angle = floor_angle
+                set sliding_angle = floor_angle
+            }
+        } else {
+            if !p.jumping && !p.is_slidejump_falling {
+                val mvx, mvy = movement()
+                set sliding_angle = degrees(R.angle(mvx, mvy))
+                if mvx < 0.0 {
+                    set sliding_angle = sliding_angle - 180.0
+                }
+                set p.target_sliding_angle = sliding_angle
+                set p.current_sliding_angle = sliding_angle
+            } else {
+                ;; do not rotate while slidejump animation is displayed
+                set sliding_angle = 0.0
+            }
+        }
+        sprite_set_angle(sliding_angle)
+
+        ;; if you stop holding down when sliding, then it stops; or, stop
+        ;; sliding if you come to a stop and are not on a slope
+        ifs {
+            !hold(CONTROL.DOWN) => {
+                set p.sliding = false
+                set p.slidejumping = false
+                do_standup(false)
+            }
+            (p.floor_y == 0.0) && (math.abs(vx()) <= 1.0) => {
+                if is_big() || p.growing {
+                    set p.crawl = true
+                }
+                set p.sliding = false
+                set p.slidejumping = false
+            }
+        }
+    }
+
+    ;; (the bricks broken from the sides, below and above, and the badguys
+    ;; killed below, are not done: `break_bricks` and `kill_fall_badguys`)
+
+    ;; launch from slopes
+    do {
+        val box = bbox()
+        val launchbox = R.copy(box)
+        R.set_bottom(launchbox, R.bottom(box) - 8.0)
+        R.set_left(launchbox, box.x + (if p.dir == :left => -32.0 => 33.0))
+        R.set_right(launchbox, R.right(box) + (if p.dir == :right => 32.0 => -33.0))
+        ifs {
+            p.sliding && on_ground() && (p.floor_y != 0) && ((p.floor_x * vx()) < 0.0) &&
+            free_of_statics(launchbox, nil, false, TILE_SOLID) && !p.slidejumping => {
+                set p.slidejumping = true
+                set_vy(-speed() * math.abs(p.floor_x))
+            }
+            p.sliding && on_ground() => set p.slidejumping = false
+        }
+    }
+
+    set p.ice_this_frame = false
+    set p.on_ground_flag = false
+    mirror()
+}
+
+;; ---------------------------------------------------------------------
+;; For the C and the trace
+
+;; What C still reads of the player (game/tux.h: the blocks, whether it is
+;; alive, the end of the level), after each function that the others call.
+func mirror () {
+    val dying, dead, bonus, stone, sliding = p.dying, p.dead, p.bonus, p.stone, p.sliding
+    val swimming, swimboosting, water_jump, buttjump = p.swimming, p.swimboosting, p.water_jump, p.does_buttjump
+    val grabbed = p.grabbed || 0
+    ```
+    tg_tux.dying = a_truthy($dying); tg_tux.dead = a_truthy($dead);
+    tg_tux.bonus = (int) $bonus.u.i; tg_tux.stone = a_truthy($stone);
+    tg_tux.sliding = a_truthy($sliding); tg_tux.swimming = a_truthy($swimming);
+    tg_tux.swimboosting = a_truthy($swimboosting); tg_tux.water_jump = a_truthy($water_jump);
+    tg_tux.does_buttjump = a_truthy($buttjump);
+    tg_tux.grabbed_object = ((int) $grabbed.u.i > 0) ? tg_objs[(int) $grabbed.u.i - 1] : NULL;
+    ```
+}
+
+;; The line `P` of the trace (tools/bench/README.md)
+func trace_line (tick, coins) {
+    val box = bbox()
+    val d = match p.dir {
+        :left  => "L"
+        :right => "R"
+        :up    => "U"
+        :down  => "D"
+        else   => "-"
+    }
+    string.format("%d P %.9g %.9g %.9g %.9g b=%d d=%s g=%d j=%d k=%d s=%d w=%d y=%d x=%d e=%d c=%d",
+        tick, box.x, box.y, vx(), vy(), p.bonus, d, flag(p.on_ground_flag), flag(p.jumping),
+        flag(p.duck), flag(SP.timer_started(p.skidding_timer)), flag(p.swimming),
+        flag(p.dying), flag(p.dead), flag(p.winning), coins)
+}
+func flag (b) {
+    if b => 1 => 0
+}
+
+[p=p, ctl=ctl, sprite=sprite, BONUS=BONUS, CONTROL=CONTROL,
+ init=init, update=update, mirror=mirror, trace_line=trace_line,
+ collision_solid=handle_collision_logic, collision_tile=collision_tile, collision=collision,
+ is_big=is_big, is_alive=is_alive, is_invincible=is_invincible, vx=vx, vy=vy, bbox=bbox,
+ set_v=set_v, set_vx=set_vx, add_velocity=add_velocity, set_pos=set_pos, set_pos_reset=set_pos_reset,
+ bounce=bounce, kill=kill, kick=kick, add_bonus=add_bonus, set_bonus=set_bonus,
+ set_winning=set_winning, trigger_sequence=trigger_sequence, ungrab_object=ungrab_object,
+ activate=activate, deactivate=deactivate, set_dir=set_dir, do_jump=do_jump, do_duck=do_duck,
+ do_standup=do_standup, do_backflip=do_backflip, do_cheer=do_cheer, walk=set_vx,
+ use_scripting_controller=use_scripting_controller, do_scripting_controller=do_scripting_controller,
+ make_invincible=make_invincible, make_temporarily_safe=make_temporarily_safe]

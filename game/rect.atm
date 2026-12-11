@@ -1,0 +1,98 @@
+;; A rectangle (`Rectf` of SuperTux v0.7.0, src/math/rectf.hpp) and a
+;; vector (`glm::vec2`), in the 32-bit floats of the original.
+;;
+;; A rectangle is `[x=, y=, w=, h=]`: its first corner and its size, as
+;; `Rectf` keeps them (`m_p1`, `m_size`), so that its right and bottom
+;; edges are computed at each read (`x + w`), with the roundings of the
+;; original. A vector is `[x=, y=]`.
+
+import math
+
+;; `Rectf(x1, y1, x2, y2)`: `m_size(x2 - x1, y2 - y1)`
+func rect (x1, y1, x2, y2) {
+    [x=x1, y=y1, w=x2 - x1, h=y2 - y1]
+}
+;; `Rectf(p1, size)`
+func sized (x, y, w, h) {
+    [x=x, y=y, w=w, h=h]
+}
+func copy (r) {
+    [x=r.x, y=r.y, w=r.w, h=r.h]
+}
+
+func right (r) {
+    r.x + r.w
+}
+func bottom (r) {
+    r.y + r.h
+}
+
+;; `set_left`, `set_right`, `set_top`, `set_bottom`: one edge moves, the
+;; other stays
+func set_left (r, v) {
+    set r.w = r.w - (v - r.x)
+    set r.x = v
+}
+func set_right (r, v) {
+    set r.w = r.w + (v - right(r))
+}
+func set_top (r, v) {
+    set r.h = r.h - (v - r.y)
+    set r.y = v
+}
+func set_bottom (r, v) {
+    set r.h = r.h + (v - bottom(r))
+}
+
+;; `get_middle`
+func middle_x (r) {
+    r.x + (r.w / 2.0)
+}
+func middle_y (r) {
+    r.y + (r.h / 2.0)
+}
+
+;; `move`, `moved`
+func move (r, dx, dy) {
+    set r.x = r.x + dx
+    set r.y = r.y + dy
+}
+func moved (r, dx, dy) {
+    [x=r.x + dx, y=r.y + dy, w=r.w, h=r.h]
+}
+
+;; `contains(v)`, `overlaps`
+func contains (r, x, y) {
+    (x >= r.x) && (y >= r.y) && (x < right(r)) && (y < bottom(r))
+}
+func overlaps (r, o) {
+    !((right(r) < o.x) || (r.x > right(o)) || (bottom(r) < o.y) || (r.y > bottom(o)))
+}
+
+;; `grown(border)`: not below a size of 0
+func grown (r, bx, by) {
+    if ((r.w + (bx * 2)) < 0.0) || ((r.h + (by * 2)) < 0.0) {
+        return copy(r)
+    }
+    rect(r.x - bx, r.y - by, right(r) + bx, bottom(r) + by)
+}
+
+;; `glm::dot`, `glm::length`, `math::angle`, `math::vec2_from_polar`
+func dot (ax, ay, bx, by) {
+    (ax * bx) + (ay * by)
+}
+func length (x, y) {
+    math.sqrt(dot(x, y, x, y))
+}
+func angle (x, y) {
+    if (x == 0) && (y == 0) => 0.0 => math.atan(y, x)
+}
+func polar (len, a) {
+    (math.cos(a) * len, math.sin(a) * len)
+}
+
+[rect=rect, sized=sized, copy=copy, right=right, bottom=bottom,
+ set_left=set_left, set_right=set_right, set_top=set_top, set_bottom=set_bottom,
+ middle_x=middle_x, middle_y=middle_y, move=move, moved=moved,
+ contains=contains, overlaps=overlaps, grown=grown,
+ dot=dot, length=length, angle=angle, polar=polar]

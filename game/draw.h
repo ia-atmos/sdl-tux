@@ -505,7 +505,7 @@ static void td_draw (TxVec translation) {
     }
     for (int i=0; i<td_items_n; i++) {
         if (td_items[i].kind == TD_PLAYER) {
-            td_items[i].layer = tp_ready ? tp_choose(&tg_tux) : 51;
+            td_items[i].layer = tp_ready ? tp_layer : 51;
         }
     }
     memcpy(td_sorted, td_items, td_items_n * sizeof(TdItem));
@@ -522,7 +522,11 @@ static void td_draw (TxVec translation) {
             case TD_MAP:      td_draw_map(&td_maps[it->index], translation, (float) w, (float) h); break;
             case TD_GRADIENT: td_draw_gradient(&td_grads[it->index], (float) w, (float) h); break;
             case TD_BACKGROUND: td_draw_background(&td_bgs[it->index], translation, (float) w, (float) h); break;
-            case TD_PLAYER:   if (tp_ready) tp_draw(&tg_tux, translation, (float) w, (float) h); break;
+            case TD_PLAYER:
+                if (tp_ready && tp_visible) {
+                    ts_draw(&tp_sprite, tx_obj_get_pos(&tg_tux.col), translation, (float) w, (float) h);
+                }
+                break;
             case TD_SPRITE:   ts_draw(&td_sprs[it->index].s, td_sprs[it->index].pos, translation, (float) w, (float) h); break;
             case TD_LOOK:     td_draw_look(it->index, translation, (float) w, (float) h); break;
         }

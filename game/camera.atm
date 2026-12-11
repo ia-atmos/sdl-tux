@@ -113,10 +113,10 @@ func update_shake () {
 }
 
 ;; `Camera::update_scroll_normal`
-func update_scroll_normal (dt) {
+func update_scroll_normal (dt, pl) {
     val px = `:number tx_rect_left(&tg_tux.col.bbox)`
     val py = `:number tx_rect_bottom(&tg_tux.col.bbox)`
-    val dying = `:boolean tg_tux.dying`
+    val dying = pl.dying
     if !last.set {
         set last.x, last.y, last.set = px, py, true
     }
@@ -137,8 +137,8 @@ func update_scroll_normal (dt) {
         val top_edge, bottom_edge = cam.sh * 0.3, cam.sh * 0.7
         val compensation = py - cam.y
         val peek_to = ifs {
-            `:boolean tg_tux.peekingY == TX_DIR_UP`   => bottom_edge - compensation
-            `:boolean tg_tux.peekingY == TX_DIR_DOWN` => top_edge - compensation
+            pl.peeking_y == :up   => bottom_edge - compensation
+            pl.peeking_y == :down => top_edge - compensation
             else => 0
         }
         if (cam.y + cam.sh) < height() {
@@ -170,8 +170,8 @@ func update_scroll_normal (dt) {
         val left_edge, right_edge = cam.sw * 0.1666, cam.sw * 0.8334
         val compensation = px - cam.x
         val peek_to = ifs {
-            `:boolean tg_tux.peekingX == TX_DIR_LEFT`  => right_edge - compensation
-            `:boolean tg_tux.peekingX == TX_DIR_RIGHT` => left_edge - compensation
+            pl.peeking_x == :left  => right_edge - compensation
+            pl.peeking_x == :right => left_edge - compensation
             else => 0
         }
         set cam.peek_x = cam.peek_x + ((peek_to - cam.peek_x) * PEEK)
@@ -185,9 +185,10 @@ func update_scroll_normal (dt) {
 }
 
 ;; `Camera::update`, in the mode "normal", with one player and a scale of
-;; 1 (`update_scale` adds `screen_size * (1 - 1) / 2`)
-func update (dt) {
-    update_scroll_normal(dt)
+;; 1 (`update_scale` adds `screen_size * (1 - 1) / 2`): `pl` is the state of
+;; the player (game/player.atm), whether he dies and where he peeks
+func update (dt, pl) {
+    update_scroll_normal(dt, pl)
     set cam.x = cam.x + ((cam.sw * (1.0 - 1.0)) / 2.0)
     set cam.y = cam.y + ((cam.sh * (1.0 - 1.0)) / 2.0)
     update_shake()

@@ -6,6 +6,8 @@ TsData   tp_data;
 TsSprite tp_sprite;
 int      tp_ready;
 int      tp_layer_dying;
+int      tp_layer;
+int      tp_visible;
 
 TdFrame* td_frames;
 int      td_frames_n, td_frames_cap;

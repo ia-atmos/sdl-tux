@@ -12,13 +12,9 @@
 
 extern TxSector     tg_sec;
 extern TxPlayer     tg_tux;
-extern TxController tg_ctl;
-extern TxPlayerHost tg_host;
 extern long         tg_tick;
 extern TcCamera     tg_cam;
 
-/* More hooks of the player, from the view, if any (the sprite). */
-extern void (*tg_extra_hooks) (TxPlayerHost* h);
 extern int          tg_trace_camera;  /* TUX_TRACE_CAMERA: the lines `C` */
 extern uint8_t*     tg_objtile;  /* by tile id: the tile becomes an object */
 
@@ -39,16 +35,6 @@ extern AStatus tg_cb_st;
  * step is `seconds_per_step * m_speed * speed_multiplier`. */
 extern float tg_speed;
 extern float tg_dt;
-
-/* The end sequence that walks (`EndSequenceWalk`): its controller, its
- * timer, and the last position of the player. */
-extern TxController tg_end_ctl;
-extern TxTimer      tg_end_timer;
-extern float        tg_end_last_x;
-extern int          tg_end_stopped;  /* stop_tux: the player stops */
-
-/* The function of the game that starts a sequence: f(seq) (TX_SEQ_*). */
-extern AVal tg_sequence;
 
 /* The kind of each object, for the player (TX_OTHER_*), by id. */
 extern int*    tg_kinds;
@@ -72,10 +58,6 @@ extern TxPhysic* tg_physs;
  * bits TG_HIT_*, and TG_HIT_FLAT when the slope normal has no x. */
 extern AVal    tg_solid;
 
-/* The function of the game that receives an event that the player gives
- * to an object: f(id, event), as `TriggerBase::event` (TX_EVENT_*). */
-extern AVal    tg_trigger;
-
 enum { TG_HIT_LEFT=1, TG_HIT_RIGHT=2, TG_HIT_TOP=4, TG_HIT_BOTTOM=8, TG_HIT_CRUSH=16, TG_HIT_FLAT=32 };
 
 static int tg_hit_bits (const TxHit* hit) {
@@ -84,15 +66,31 @@ static int tg_hit_bits (const TxHit* hit) {
          | (hit->crush  ? TG_HIT_CRUSH  : 0) | ((hit->slope_normal.x == 0.0f) ? TG_HIT_FLAT : 0);
 }
 
+/* The player (game/player.atm): its collisions with the solid tiles and
+ * the static objects, f(hit, nx, ny); with a tile, f(attributes); with an
+ * object, f(kind, other, group, hit, nx, ny) -> response. */
+extern AVal tg_pl_solid, tg_pl_tile, tg_pl_coll;
+
 static void tg_on_solid (TxObj* self, const TxHit* hit) {
-    if (self->user == &tg_tux) {
-        tx_player_collision_solid(&tg_tux, hit);
-        return;
-    }
-    if (tg_cb_st != A_OK || tg_solid.type == A_NIL) {
+    if (tg_cb_st != A_OK) {
         return;
     }
     int base = a_top;
+    if (self == &tg_tux.col) {
+        a_push(a_int(tg_hit_bits(hit)));
+        a_push(a_num(hit->slope_normal.x));
+        a_push(a_num(hit->slope_normal.y));
+        AStatus st = a_call(tg_pl_solid, base);
+        if (st == A_OK) {
+            a_settop(base);
+        } else {
+            tg_cb_st = st;
+        }
+        return;
+    }
+    if (tg_solid.type == A_NIL) {
+        return;
+    }
     a_push(a_int(self->id));
     a_push(a_int(tg_hit_bits(hit)));
     a_push(a_num(hit->slope_normal.x));
@@ -108,14 +106,23 @@ static void tg_on_solid (TxObj* self, const TxHit* hit) {
 extern AVal tg_tile;  /* f(self, attributes): a tile touched by an object */
 
 static void tg_on_tile (TxObj* self, uint32_t attrs) {
-    if (self->user == &tg_tux) {
-        tx_player_collision_tile(&tg_tux, attrs);
-        return;
-    }
-    if (tg_cb_st != A_OK || tg_tile.type == A_NIL) {
+    if (tg_cb_st != A_OK) {
         return;
     }
     int base = a_top;
+    if (self == &tg_tux.col) {
+        a_push(a_int((int64_t) attrs));
+        AStatus st = a_call(tg_pl_tile, base);
+        if (st == A_OK) {
+            a_settop(base);
+        } else {
+            tg_cb_st = st;
+        }
+        return;
+    }
+    if (tg_tile.type == A_NIL) {
+        return;
+    }
     a_push(a_int(self->id));
     a_push(a_int((int64_t) attrs));
     AStatus st = a_call(tg_tile, base);
@@ -127,15 +134,31 @@ static void tg_on_tile (TxObj* self, uint32_t attrs) {
 }
 
 static int tg_on_collision (TxObj* self, TxObj* other, const TxHit* hit) {
-    if (self->user == &tg_tux) {
-        int kind = (other->id > 0) ? tg_kinds[other->id-1] : TX_OTHER_OTHER;
-        return tx_player_collision(&tg_tux, kind, other, hit);
-    }
     if (tg_cb_st != A_OK) {
         return TX_ABORT_MOVE;
     }
     int bits = tg_hit_bits(hit);
     int base = a_top;
+    if (self == &tg_tux.col) {
+        int kind = (other->id > 0) ? tg_kinds[other->id-1] : TX_OTHER_OTHER;
+        a_push(a_int(kind));
+        a_push(a_int(other->id));
+        a_push(a_int(other->group));
+        a_push(a_int(bits));
+        a_push(a_num(hit->slope_normal.x));
+        a_push(a_num(hit->slope_normal.y));
+        AStatus st = a_call(tg_pl_coll, base);
+        int ret = TX_ABORT_MOVE;
+        if (st == A_OK) {
+            if (a_top > base) {
+                ret = (int) a_stk[base].u.i;
+            }
+            a_settop(base);
+        } else {
+            tg_cb_st = st;
+        }
+        return ret;
+    }
     a_push(a_int(self->id));
     a_push(a_int(other->id));
     a_push(a_int(bits));
@@ -150,22 +173,6 @@ static int tg_on_collision (TxObj* self, TxObj* other, const TxHit* hit) {
         tg_cb_st = st;
     }
     return ret;
-}
-
-static void tg_on_trigger (void* user, TxObj* other, int event) {
-    (void) user;
-    if (tg_cb_st != A_OK) {
-        return;
-    }
-    int base = a_top;
-    a_push(a_int(other->id));
-    a_push(a_int(event));
-    AStatus st = a_call(tg_trigger, base);
-    if (st == A_OK) {
-        a_settop(base);
-    } else {
-        tg_cb_st = st;
-    }
 }
 
 /* `graphicsRandom`: seeded once, at the start of the game, with
@@ -187,16 +194,6 @@ static void tg_grand_init (void) {
     }
 }
 
-static int tg_on_rand_i (void* user, int lo, int hi) {
-    (void) user;
-    return tr_rand(&tg_grand, lo, hi);
-}
-
-static float tg_on_rand_f (void* user, float lo, float hi) {
-    (void) user;
-    return tr_randf(&tg_grand, lo, hi);
-}
-
 /* `Particles::Particles` (the second one): the random numbers that it
  * draws, per particle. The particles are not drawn yet. */
 static void tg_on_particles (void* user, TxVec epicenter, int min_angle, int max_angle,
@@ -213,74 +210,6 @@ static void tg_on_particles (void* user, TxVec epicenter, int min_angle, int max
             tr_randf(&tg_grand, (float) min_angle, (float) max_angle);
         }
     }
-}
-
-/* The shake of the camera (game/camera.atm), through the game:
- * f(duration, x, y). */
-extern AVal tg_shake_cb;
-
-static void tg_on_shake (void* user, float duration, float x, float y) {
-    (void) user;
-    if (tg_cb_st != A_OK || tg_shake_cb.type == A_NIL) {
-        return;
-    }
-    int base = a_top;
-    a_push(a_num(duration));
-    a_push(a_num(x));
-    a_push(a_num(y));
-    AStatus st = a_call(tg_shake_cb, base);
-    if (st == A_OK) {
-        a_settop(base);
-    } else {
-        tg_cb_st = st;
-    }
-}
-
-static void tg_on_sequence (void* user, int seq, const void* data) {
-    (void) user; (void) data;
-    if (tg_cb_st != A_OK) {
-        return;
-    }
-    int base = a_top;
-    a_push(a_int(seq));
-    AStatus st = a_call(tg_sequence, base);
-    if (st == A_OK) {
-        a_settop(base);
-    } else {
-        tg_cb_st = st;
-    }
-}
-
-/* `GameSession::start_sequence`, for the player who calls it. */
-static void tg_end_prepare (void) {
-    tx_player_set_ending_direction(&tg_tux, (tg_tux.physic.vx < 0) ? -1 : 1);
-    tx_player_set_controller(&tg_tux, &tg_end_ctl);
-    tx_player_set_speedlimit(&tg_tux, 230); /* MAX_WALK_XM */
-}
-
-/* `EndSequence::start`, `EndSequenceWalk::starting`, and what
- * `GameSession::start_sequence` does after them. */
-static void tg_end_start (void) {
-    tg_speed = 0.5f;
-    tg_end_last_x = -1;
-    tx_timer_start(&tg_end_timer, 7.3f * tg_speed);
-    tx_player_set_winning(&tg_tux);
-    tx_player_set_controller(&tg_tux, &tg_end_ctl);
-    tx_player_set_speedlimit(&tg_tux, 230); /* MAX_WALK_XM */
-}
-
-/* `EndSequenceWalk::running`: true when the sequence is done. */
-static int tg_end_running (void) {
-    tx_code_controller_update(&tg_end_ctl);
-    int dir = tx_player_get_ending_direction(&tg_tux);
-    if (dir && !tg_end_stopped) {
-        tx_code_controller_press(&tg_end_ctl, dir > 0 ? TX_CONTROL_RIGHT : TX_CONTROL_LEFT, true);
-        if ((int) tg_end_last_x == (int) tg_tux.col.bbox.x1) {
-            tx_code_controller_press(&tg_end_ctl, TX_CONTROL_JUMP, true);
-        }
-        tg_end_last_x = tg_tux.col.bbox.x1;
-    }
-    return tx_timer_check(&tg_end_timer);
 }
 
 static int tg_obj_new (float x, float y, float w, float h, int group, int kind) {
@@ -588,13 +517,9 @@ static int tg_ice_free_below (int id) {
     return tx_is_free_of_statics(&tg_sec, &r, o, false, TX_TILE_SOLID);
 }
 
-/* The portable objects (Portable): the player finds one to grab, and grabs
- * and releases it, through the game (f(op, id, x, y, dir): op 1 grab at
- * x, y, op 2 ungrab). */
-extern AVal tg_portable_cb;
-
-static TxObj* tg_on_find_portable (void* user, TxVec pos) {
-    (void) user;
+/* The portable objects (Portable): the one that the player finds to grab
+ * at `pos`, if any. */
+static TxObj* tg_find_portable (TxVec pos) {
     for (int i=0; i<tg_objs_n; i++) {
         TxObj* o = tg_objs[i];
         int id = i + 1;
@@ -607,34 +532,6 @@ static TxObj* tg_on_find_portable (void* user, TxVec pos) {
         }
     }
     return NULL;
-}
-
-static void tg_portable_call (int op, int id, float x, float y, int dir) {
-    if (tg_cb_st != A_OK || tg_portable_cb.type == A_NIL) {
-        return;
-    }
-    int base = a_top;
-    a_push(a_int(op));
-    a_push(a_int(id));
-    a_push(a_num(x));
-    a_push(a_num(y));
-    a_push(a_int(dir));
-    AStatus st = a_call(tg_portable_cb, base);
-    if (st == A_OK) {
-        a_settop(base);
-    } else {
-        tg_cb_st = st;
-    }
-}
-
-static void tg_on_portable_grab (void* user, TxObj* obj, TxVec pos, int dir) {
-    (void) user;
-    tg_portable_call(1, obj->id, pos.x, pos.y, dir);
-}
-
-static void tg_on_portable_ungrab (void* user, TxObj* obj, int dir) {
-    (void) user;
-    tg_portable_call(2, obj->id, 0, 0, dir);
 }
 
 /* BouncingSnowball::active_update: the ground below, and a solid at its
@@ -828,7 +725,7 @@ static void tg_sector_free (void) {
     tg_flush();
     tg_objs_n = 0;
     tx_sector_remove(&tg_sec, &tg_tux.col);
-    tx_player_free(&tg_tux);
+    tx_obj_free(&tg_tux.col);
     for (int i=0; i<tg_sec.maps_n; i++) {
         TxMap* m = tg_sec.maps[i];
         free(m->tiles);
@@ -899,39 +796,19 @@ static int tg_convert_next (void) {
     return 0;
 }
 
-/* The player at a spawn position, as `Sector::activate` places it. */
-static void tg_player (float x, float y) {
-    memset(&tg_host, 0, sizeof(tg_host));
-    tg_host.trigger_event = tg_on_trigger;
-    tg_host.start_sequence = tg_on_sequence;
-    tg_host.camera_shake = tg_on_shake;
-    tg_host.graphics_rand_i = tg_on_rand_i;
-    tg_host.graphics_rand_f = tg_on_rand_f;
-    tg_host.add_particles = tg_on_particles;
-    tg_host.find_portable = tg_on_find_portable;
-    tg_host.portable_grab = tg_on_portable_grab;
-    tg_host.portable_ungrab = tg_on_portable_ungrab;
-    if (tg_extra_hooks) tg_extra_hooks(&tg_host);
-    tx_controller_reset(&tg_end_ctl);
-    tx_timer_init(&tg_end_timer);
-    tg_end_stopped = 0;
-    tx_player_init(&tg_tux, &tg_sec, &tg_ctl, &tg_host, TX_BONUS_NONE, 0);
+/* The object of the collisions and the physic of the player, which stay
+ * in C for now; the rest of the player is game/player.atm, which spawns it
+ * (`Sector::activate`). */
+static void tg_player_new (void) {
+    memset(&tg_tux, 0, sizeof(tg_tux));
+    tx_obj_init(&tg_tux.col, TX_COLGROUP_MOVING);
+    tg_tux.sector = &tg_sec;
+    tx_physic_init(&tg_tux.physic);
+    tx_obj_set_physic_hint(&tg_tux.col, &tg_tux.physic);
+}
+static void tg_player_add (void) {
     tg_tux.col.user = &tg_tux;
     tx_sector_add(&tg_sec, &tg_tux.col);
-
-    /* spawn smalltux below spawnpoint */
-    if (tg_tux.bonus == TX_BONUS_NONE) {
-        tx_player_set_pos(&tg_tux, tx_vec(x, y + 32));
-    } else {
-        tx_player_set_pos(&tg_tux, tx_vec(x, y));
-    }
-    /* spawning tux in the ground would kill him */
-    if (!tx_is_free_of_tiles(&tg_sec, &tg_tux.col.bbox, false, TX_TILE_SOLID)) {
-        TxVec npos = tx_obj_get_pos(&tg_tux.col);
-        npos.y -= 32;
-        tx_player_set_pos(&tg_tux, npos);
-    }
-    /* then the camera, in game/session.atm */
 }
 
 /* A logical step, in the order of the original: the time, the input
@@ -941,22 +818,6 @@ static void tg_step_begin (void) {
     tg_dt = (1.0f / (1000.0f / 15.0f)) * tg_speed * 1.f;
     tx_game_time += tg_dt;
     tg_tick++;
-    tx_controller_update(&tg_ctl);
-}
-
-/* `InputManager::reset`, when a level restarts. */
-static void tg_keys_reset (void) {
-    tx_controller_reset(&tg_ctl);
-}
-
-static void tg_key (int control, int value) {
-    tx_controller_set_control(&tg_ctl, control, value);
-}
-
-/* The objects move: the player first (it has the priority of the object
- * manager), then the other objects, which are tasks in Atmos. */
-static void tg_step_player (void) {
-    tx_player_update(&tg_tux, tg_dt);
 }
 
 /* The collisions, and the objects that come and go. */
@@ -968,16 +829,8 @@ static void tg_step_end (void) {
     tg_flush();
 }
 
-/* The line `P` of the trace (tools/bench/README.md). */
-static void tg_trace (FILE* f, int coins) {
-    TxPlayer* p = &tg_tux;
-    const char* d = (p->dir == TX_DIR_LEFT) ? "L" : (p->dir == TX_DIR_RIGHT) ? "R" :
-                    (p->dir == TX_DIR_UP)   ? "U" : (p->dir == TX_DIR_DOWN)  ? "D" : "-";
-    fprintf(f, "%ld P %.9g %.9g %.9g %.9g b=%d d=%s g=%d j=%d k=%d s=%d w=%d y=%d x=%d e=%d c=%d\n",
-        tg_tick, p->col.bbox.x1, p->col.bbox.y1, p->physic.vx, p->physic.vy,
-        p->bonus, d, p->on_ground_flag, p->jumping, p->duck,
-        tx_timer_started(&p->skidding_timer), p->swimming,
-        p->dying, p->dead, p->winning, coins);
+/* The lines after the line `P` of the trace (game/player.atm). */
+static void tg_trace (FILE* f) {
     if (tg_trace_camera) {
         fprintf(f, "%ld C %.9g %.9g\n", tg_tick, tg_cam.translation.x, tg_cam.translation.y);
     }

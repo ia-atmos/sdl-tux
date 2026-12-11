@@ -1,0 +1,241 @@
+;; The drawing of the player (`Player::draw` of SuperTux v0.7.0): the
+;; action of its sprite, chosen before each frame, and whether and how it
+;; is drawn. With one player: no tag, no arrow of multiplayer; with no air
+;; arrow, no bubbles, and no santa hat yet. The sprite itself is drawn by C
+;; (game/sprite.h, `tp_sprite`).
+;;
+;; It also gives the player (game/player.atm) its sprite: the actions that
+;; `Player::update` sets, its angle, and `animation_done`, which ends the
+;; growth of Tux. The choice of the action writes the state of the player
+;; that only the drawing reads, as in the original (the idle stages).
+
+import math, string, vector
+
+val P = import "player.atm"
+val SP = import "sprites.atm"
+val K = import "controller.atm"
+
+val IDLE_STAGES = ["stand", "scratch", "idle"]
+val LOOPS_CONTINUED = -100          ;; `Sprite::LOOPS_CONTINUED`
+val TIME_UNTIL_IDLE = 5000
+val MAX_RUN_XM = 320.0
+
+;; `MovingSprite::set_action(name, loops)` of the player: no hitbox
+func set_action (name, loops) {
+    `ts_set_action(&tp_sprite, $name:text, (int) $loops.u.i);`
+}
+;; the name of the action of the sprite
+func current () {
+    `:bytes ts_act(&tp_sprite) ? ts_act(&tp_sprite)->name : ""`
+}
+func animation_done () {
+    `:boolean ts_animation_done(&tp_sprite)`
+}
+func pause () {
+    `tp_sprite.is_paused = 1;`
+}
+;; `Sprite::resume_animation`
+func resume () {
+    `if (tp_sprite.is_paused) { tp_sprite.is_paused = 0; tp_sprite.last_ticks = tx_game_time; }`
+}
+
+;; the sprite of the player, for the player
+func enable () {
+    set P.sprite.init = \{ `ts_init(&tp_sprite, &tp_data);` }
+    set P.sprite.set_angle = \{ `tp_sprite.angle = (float) a_dbl($it);` }
+    set P.sprite.get_angle = \{ `:number tp_sprite.angle` }
+    set P.sprite.animation_done = animation_done
+    set P.sprite.pause = pause
+    set P.sprite.resume = resume
+    set P.sprite.set_action = set_action
+    set P.sprite.enabled = true
+}
+
+;; whether an action is one of the idle ones
+func has_idle (action) {
+    loop _,s in IDLE_STAGES {
+        if vector.find(action, "-" ++ s ++ "-") {
+            return true
+        }
+    }
+    false
+}
+
+;; The action of the sprite, before the player is drawn; the layer of the
+;; player: LAYER_OBJECTS + 1, or the foremost one when dying.
+func choose () {
+    val p = P.p
+    val vx, vy = P.vx(), P.vy()
+    val prefix = match p.bonus {
+        P.BONUS.GROWUP => "big"
+        P.BONUS.FIRE   => "fire"
+        P.BONUS.ICE    => "ice"
+        P.BONUS.AIR    => "air"
+        P.BONUS.EARTH  => "earth"
+        else           => "small"
+    }
+    val postfix = if !p.swimming && !p.water_jump {
+        if p.dir == :right => "-right" => "-left"
+    } else {
+        if (math.abs(p.swimming_angle) <= (math.pi / 2)) || (p.water_jump && (math.abs(vx) < 10.0)) => "-right" => "-left"
+    }
+    val cur = current()
+    val func act (name) {
+        prefix ++ "-" ++ name ++ postfix
+    }
+
+    ;; set Tux sprite action
+    ifs {
+        p.dying => {
+            `tp_sprite.angle = 0.0f;`
+            set_action("gameover", -1)
+        }
+        p.growing => {
+            val action = ifs {
+                p.swimming || p.water_jump => "swimgrow"
+                p.sliding  => "slidegrow"
+                p.climbing => "climbgrow"
+                else       => "grow"
+            }
+            set_action(action ++ postfix, LOOPS_CONTINUED)
+        }
+        p.stone => set_action("earth-stone", -1)
+        p.climbing => {
+            set_action(act("climb"), -1)
+            if (vx == 0) && (vy == 0) {
+                pause()
+            }
+        }
+        p.backflipping => set_action(act("backflip"), -1)
+        p.sliding => {
+            if p.jumping || p.is_slidejump_falling {
+                set_action(act("slidejump"), -1)
+            } else {
+                val was_growing_before = cur@(0, 9) ?? ("slidegrow")
+                set_action(act("slide"), -1)
+                if p.was_crawling_before_slide || was_growing_before {
+                    ;; `Sprite::set_frame(get_frames())`: skip the "duck"
+                    ;; animation
+                    `tp_sprite.frameidx = ts_frames(&tp_sprite);`
+                    set p.was_crawling_before_slide = false
+                }
+            }
+        }
+        p.duck && P.is_big() && !p.swimming && !p.crawl && !p.stone => set_action(act("duck"), -1)
+        p.crawl => {
+            if p.on_ground_flag {
+                set_action(act("crawl"), -1)
+                if vx != 0.0 => resume() => pause()
+            } else {
+                set_action(act("slidejump"), -1)
+            }
+        }
+        SP.timer_started(p.skidding_timer) && !SP.timer_check(p.skidding_timer) && !p.swimming => {
+            set_action(act("skid"), -1)
+        }
+        SP.timer_started(p.kick_timer) && !SP.timer_check(p.kick_timer) && !p.swimming && !p.water_jump => {
+            set_action(act("kick"), -1)
+        }
+        (p.wants_buttjump || p.does_buttjump) && P.is_big() && !p.water_jump => {
+            set_action(act(if p.buttjump_stomp => "stomp" => "buttjump"), 1)
+        }
+        (K.hold(p.controller, K.CONTROL.LEFT) || K.hold(p.controller, K.CONTROL.RIGHT)) && p.can_walljump => {
+            set_action(prefix ++ "-walljump" ++ (if p.on_left_wall => "-left" => "-right"), 1)
+        }
+        !p.on_ground_flag || (p.fall_mode != :on_ground) => {
+            if (vx != 0) || (p.fall_mode != :on_ground) {
+                if p.swimming || p.water_jump {
+                    ifs {
+                        (math.sqrt((vx * vx) + (vy * vy)) < 50.0) => set_action(act("float"), -1)
+                        p.water_jump   => set_action(act("swimjump"), -1)
+                        p.swimboosting => set_action(act("boost"), -1)
+                        else           => set_action(act("swim"), -1)
+                    }
+                } else {
+                    ifs {
+                        vy > 0  => set_action(act("fall"), -1)
+                        vy <= 0 => set_action(act("jump"), -1)
+                    }
+                }
+            }
+        }
+        math.abs(vx) < 1.0 => {
+            val is_not_idle = !has_idle(cur)
+            ifs {
+                is_not_idle || (p.should_fancy_idle && !p.fancy_idle_active) || p.reset_action => {
+                    set p.idle_stage = 0
+                    SP.timer_start(p.idle_timer, TIME_UNTIL_IDLE / 1000.0)
+                    set_action(act(IDLE_STAGES@(p.idle_stage)), LOOPS_CONTINUED)
+                    if !p.should_fancy_idle {
+                        `tp_sprite.animation_loops = -1;`
+                        set p.fancy_idle_active = false
+                    } else {
+                        set p.fancy_idle_active = true
+                    }
+                    if p.reset_action {
+                        set p.reset_action = false
+                    }
+                }
+                p.should_fancy_idle => {
+                    if SP.timer_check(p.idle_timer) || animation_done() {
+                        set p.idle_stage = p.idle_stage + 1
+                        if p.idle_stage >= #IDLE_STAGES {
+                            set p.idle_stage = #IDLE_STAGES - 1
+                            set_action(act(IDLE_STAGES@(p.idle_stage)), -1)
+                            `tp_sprite.animation_loops = -1;`
+                        } else {
+                            set_action(act(IDLE_STAGES@(p.idle_stage)), 1)
+                        }
+                    }
+                }
+                else => {
+                    val want = act(IDLE_STAGES@0)
+                    if (p.idle_stage != 0) || (cur !? want) {
+                        set p.idle_stage = 0
+                        set_action(want, -1)
+                        `tp_sprite.animation_loops = -1;`
+                    }
+                    set p.fancy_idle_active = false
+                }
+            }
+        }
+        else => {
+            set_action(act(if math.abs(vx) >= (MAX_RUN_XM - 3) => "run" => "walk"), -1)
+            set p.fancy_idle_active = false
+        }
+    }
+    if p.dying => `:number tp_layer_dying` => 51       ;; LAYER_OBJECTS + 1
+}
+
+;; Whether the sprite is drawn: not while it blinks, safe after a damage.
+func visible () {
+    val p = P.p
+    p.visible && !(SP.timer_started(p.post_damage_safety_timer) &&
+                   ((math.floor(SP.game_time() * 40) % 2) != 0))
+}
+
+;; The color of the sprite, after it is drawn: from the next frame on, as
+;; in the original (`TODO: Replace recoloring with proper costumes`).
+func color () {
+    val p = P.p
+    val r, g, b = ifs {
+        p.stone => (1.0, 1.0, 1.0)
+        p.bonus == P.BONUS.FIRE  => (1.0, 0.7, 0.5)
+        p.bonus == P.BONUS.ICE   => (0.7, 1.0, 1.0)
+        p.bonus == P.BONUS.AIR   => (0.7, 1.0, 0.5)
+        p.bonus == P.BONUS.EARTH => (1.0, 0.9, 0.6)
+        else => (1.0, 1.0, 1.0)
+    }
+    ```
+    tp_sprite.color[0] = (float) a_dbl($r); tp_sprite.color[1] = (float) a_dbl($g);
+    tp_sprite.color[2] = (float) a_dbl($b); tp_sprite.color[3] = 1.f;
+    ```
+}
+
+;; Before a frame: the action, the layer, and whether it is drawn.
+func frame () {
+    val layer, vis = choose(), visible()
+    `tp_layer = (int) $layer.u.i; tp_visible = a_truthy($vis);`
+}
+
+[enable=enable, frame=frame, color=color]

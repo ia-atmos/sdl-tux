@@ -17,6 +17,8 @@ val SP = import "sprites.atm"
 val O = import "object.atm"
 val B = import "badguy.atm"
 val C = import "camera.atm"
+val P = import "player.atm"
+val K = import "controller.atm"
 ;; the classes of the badguys: each one adds itself to B.BADGUYS
 import "bad/snowball.atm"
 import "bad/spiky.atm"
@@ -257,7 +259,7 @@ task GrowUp (life, x, y, left) {
         loop e on :hit {
             if e@0 == O.PLAYER {
                 set pub.resp = O.HIT.ABORT
-                until `:boolean tx_player_add_bonus(&tg_tux, TX_BONUS_GROWUP, 1)`
+                until P.add_bonus(P.BONUS.GROWUP, true)
                 solid(e@1)          ;; Tux cannot grow now
             } else {
                 set pub.resp = O.HIT.FORCE
@@ -300,7 +302,7 @@ task Flower (life, x, y, bonus) {
     loop e on :hit {
         if e@0 == O.PLAYER {
             set pub.resp = O.HIT.ABORT
-            until `:boolean tx_player_add_bonus(&tg_tux, (int) $bonus.u.i, 1)`
+            until P.add_bonus(bonus, true)
             set pub.resp = O.HIT.FORCE
         } else {
             set pub.resp = O.HIT.ABORT
@@ -342,7 +344,7 @@ task BonusBlock (life, objs, scripts, env, x, y, o) {
                         ;; `raise_growup_bonus`, away from the player
                         val id = b.id
                         val left = `:boolean tx_rect_middle(&tg_tux.col.bbox).x > tx_rect_middle(&tg_objs[$id.u.i-1]->bbox).x`
-                        if `:boolean tg_tux.bonus == TX_BONUS_NONE` {
+                        if P.p.bonus == P.BONUS.NONE {
                             spawn @objs GrowUp(life, x, `:number tg_obj_y($id.u.i)`, left)
                         } else {
                             spawn @objs Flower(life, x, `:number tg_obj_y($id.u.i)`, bonus)
@@ -449,7 +451,7 @@ task Brick (life, objs, x, y, o) {
                 o.breakable => {
                     if by_player {
                         block_bounce(b, true)
-                        if `:boolean tx_player_is_big(&tg_tux)` {
+                        if P.is_big() {
                             set b.breaking = true       ;; `start_break`
                         }
                     } else {
@@ -538,41 +540,34 @@ func brick_of_tile (d) {
 ;; method receives the vector of its arguments.
 pin TUX = [
     walk = \{
-        val x = it@0
-        `tx_player_walk(&tg_tux, (float) a_dbl($x));`
+        P.walk(it@0)
     },
     set_velocity = \{
-        val x, y = it@0, it@1
-        `tx_player_set_velocity(&tg_tux, (float) a_dbl($x), (float) a_dbl($y));`
+        P.set_v(it@0, it@1)
     },
-    get_velocity_x = \{ `:number tg_tux.physic.vx` },
-    get_velocity_y = \{ `:number tg_tux.physic.vy` },
+    get_velocity_x = \{ P.vx() },
+    get_velocity_y = \{ P.vy() },
     do_jump = \{
-        val y = it@0
-        `tx_player_do_jump(&tg_tux, (float) a_dbl($y));`
+        P.do_jump(it@0)
     },
-    do_duck     = \{ `tx_player_do_duck(&tg_tux);` },
-    do_backflip = \{ `tx_player_do_backflip(&tg_tux);` },
-    do_cheer    = \{ `tx_player_do_cheer(&tg_tux);` },
-    activate    = \{ `tx_player_activate(&tg_tux);` },
-    deactivate  = \{ `tx_player_deactivate(&tg_tux);` },
+    do_duck     = \{ P.do_duck() },
+    do_backflip = \{ P.do_backflip() },
+    do_cheer    = \{ P.do_cheer() },
+    activate    = \{ P.activate() },
+    deactivate  = \{ P.deactivate() },
     set_dir = \{
-        val r = script.truthy(it@0)
-        `tx_player_set_dir(&tg_tux, a_truthy($r));`
+        P.set_dir(script.truthy(it@0))
     },
     kill = \{
-        val c = script.truthy(it@0)
-        `tx_player_kill(&tg_tux, a_truthy($c));`
+        P.kill(script.truthy(it@0))
     },
     use_scripting_controller = \{
-        val yes = script.truthy(it@0)
-        `tx_player_use_scripting_controller(&tg_tux, a_truthy($yes));`
+        P.use_scripting_controller(script.truthy(it@0))
     },
     do_scripting_controller = \{
         val c = CONTROLS@(data.key(it@0))
-        val yes = script.truthy(it@1)
         if c != nil {
-            `tx_player_do_scripting_controller(&tg_tux, (int) $c.u.i, a_truthy($yes));`
+            P.do_scripting_controller(c, script.truthy(it@1))
         }
     },
     add_coins = \{
@@ -582,7 +577,7 @@ pin TUX = [
     trigger_sequence = \{
         val seq = SEQS@(data.key(it@0))
         if seq != nil {
-            `tx_player_trigger_sequence(&tg_tux, (int) $seq.u.i, NULL);`
+            P.trigger_sequence(seq)
         }
     },
 ]
@@ -655,24 +650,88 @@ task SequenceTrigger (life, o) {
     }
     val seq = if o.sequence => SEQS@(data.key(o.sequence)) => SEQ.END
     await Touch(\{
-        `tx_player_trigger_sequence(&tg_tux, (int) $seq.u.i, NULL);`
+        P.trigger_sequence(seq)
     })
 }
 
-;; The end of a level, Tux walks out (`EndSequenceWalk`). It moves as an
-;; object of the sector, after the others, or alone, when Tux was stopped.
-;; As every object, it enters the sector at the end of the step in which
-;; it is created (`:flush`), and moves from the next step on.
+;; The end of a level, Tux walks out (`EndSequenceWalk`): its controller,
+;; which drives Tux, its timer, the last position of Tux, and whether he
+;; was stopped (`stop_tux`). Reset at each life.
+pin walk = [ctl=K.new(), timer=SP.timer(), last_x=-1.0, stopped=false]
+func end_walk () {
+    K.reset(walk.ctl)
+    set walk.timer, walk.last_x, walk.stopped = SP.timer(), -1.0, false
+}
+
+;; `GameSession::start_sequence`, for the player who calls it
+func end_prepare () {
+    set P.p.ending_direction = if P.vx() < 0 => -1 => 1
+    set P.p.controller = walk.ctl
+    set P.p.speedlimit = 230.0      ;; MAX_WALK_XM
+}
+
+;; `EndSequence::start`, `EndSequenceWalk::starting`, and what
+;; `GameSession::start_sequence` does after them
+func end_start () {
+    `tg_speed = 0.5f;`
+    set walk.last_x = -1.0
+    SP.timer_start(walk.timer, 7.3 * `:number tg_speed`)
+    P.set_winning()
+    set P.p.controller = walk.ctl
+    set P.p.speedlimit = 230.0      ;; MAX_WALK_XM
+}
+
+;; `EndSequenceWalk::running`: true when the sequence is done
+func end_running () {
+    K.code_update(walk.ctl)
+    val dir = P.p.ending_direction
+    if (dir != 0) && !walk.stopped {
+        K.press(walk.ctl, if dir > 0 => K.CONTROL.RIGHT => K.CONTROL.LEFT, true)
+        val last, x = walk.last_x, P.bbox().x
+        if `:boolean (int) a_dbl($last) == (int) a_dbl($x)` {
+            K.press(walk.ctl, K.CONTROL.JUMP, true)
+        }
+        set walk.last_x = x
+    }
+    SP.timer_check(walk.timer)
+}
+
+;; It moves as an object of the sector, after the others, or alone, when
+;; Tux was stopped. As every object, it enters the sector at the end of the
+;; step in which it is created (`:flush`), and moves from the next step on.
 task EndSequenceWalk (life) {
     await :flush
     loop {
         await <:update || :endseq>
-        if `:boolean tg_end_running()` {
+        if end_running() {
             set life.done = true
         }
     }
 }
 
+
+;; What the player does to the others (`:player`): he activates a trigger,
+;; starts a sequence, grabs an object and lets it go.
+task PlayerHooks (life, trigger, sequence) {
+    loop e on :player {
+        match e@0 {
+            :trigger  => trigger(e@1, e@2)
+            :sequence => sequence(e@1)
+            :grab => {
+                val t = life.byid@(e@1)
+                if t {
+                    emit @t :grab [e@2, e@3, e@4]
+                }
+            }
+            :ungrab => {
+                val t = life.byid@(e@1)
+                if t {
+                    emit @t :ungrab [e@2]
+                }
+            }
+        }
+    }
+}
 
 ;; A life in a level: from the spawn of Tux to his death (`:dead`).
 ;; (`GameSession::restart_level` up to the next one.)
@@ -699,6 +758,7 @@ task Life (lvl, ts, cont, n) {
 
     pin objs = tasks()
     pin life = [byid=[], endseq=false, running=false, done=false, stopped=false, n=n]
+    end_walk()
     ```
     tg_cb_st = A_OK;
     ```
@@ -718,7 +778,6 @@ task Life (lvl, ts, cont, n) {
             emit @t :activate [ev]
         }
     }
-    `tg_trigger = $trigger;`
     val func solid (self, bits, nx, ny) {
         val t = life.byid@self
         if t {
@@ -733,22 +792,23 @@ task Life (lvl, ts, cont, n) {
         }
     }
     `tg_tile = $tile;`
-    val func portable (op, self, px, py, pdir) {
-        val d = O.dir_tag(pdir)
-        val t = life.byid@self
-        if t {
-            if op == 1 {
-                emit @t :grab [px, py, d]
-            } else {
-                emit @t :ungrab [d]
-            }
-        }
+    ;; the player: his collisions, and what he does to the others
+    val func pl_solid (bits, nx, ny) {
+        P.collision_solid(bits, nx, ny)
+        P.mirror()
     }
-    `tg_portable_cb = $portable;`
-    val func shake (duration, depth_x, depth_y) {
-        C.shake(duration, depth_x, depth_y)
+    `tg_pl_solid = $pl_solid;`
+    val func pl_tile (attrs) {
+        P.collision_tile(attrs)
+        P.mirror()
     }
-    `tg_shake_cb = $shake;`
+    `tg_pl_tile = $pl_tile;`
+    val func pl_coll (kind, other, group, bits, nx, ny) {
+        val resp = P.collision(kind, other, group, bits, nx, ny)
+        P.mirror()
+        resp
+    }
+    `tg_pl_coll = $pl_coll;`
 
     ;; `GameSession::start_sequence`
     val func sequence (seq) {
@@ -758,24 +818,23 @@ task Life (lvl, ts, cont, n) {
             }
             if life.endseq {
                 set life.stopped = true
-                `tg_end_stopped = 1;`
+                set walk.stopped = true
             }
         } else {
-            `tx_player_set_winning(&tg_tux);`
+            P.set_winning()
             if !life.running {
                 if !life.endseq && (seq == SEQ.END) {
                     set life.endseq = true
                     spawn @objs EndSequenceWalk(life)
                 }
                 if life.endseq {
-                    `tg_end_prepare();`
+                    end_prepare()
                     set life.running = true
-                    `tg_end_start();`
+                    end_start()
                 }
             }
         }
     }
-    `tg_sequence = $sequence;`
 
     ;; the scripts of this life, and what they see
     pin scripts = tasks()
@@ -816,7 +875,7 @@ task Life (lvl, ts, cont, n) {
             }
         }
     }
-    `tg_keys_reset();`
+    K.reset(P.ctl)               ;; `InputManager::reset`
 
     ;; the tiles that are objects (`Sector::convert_tiles2gameobject`)
     `tg_convert_start();`
@@ -832,15 +891,39 @@ task Life (lvl, ts, cont, n) {
     }
 
     `tg_flush();`
-    `tg_player((float)a_dbl($x), (float)a_dbl($y));`
+
+    ;; the player at the spawn point (`Sector::activate`)
+    spawn @objs PlayerHooks(life, trigger, sequence)
+    `tg_player_new();`
+    P.init(P.BONUS.NONE)
+    `tg_player_add();`
+    ;; spawn smalltux below spawnpoint
+    if P.p.bonus == P.BONUS.NONE {
+        P.set_pos(x, y + 32)
+    } else {
+        P.set_pos(x, y)
+    }
+    ;; spawning tux in the ground would kill him
+    if `:boolean !tx_is_free_of_tiles(&tg_sec, &tg_tux.col.bbox, false, TX_TILE_SOLID)` {
+        val box = P.bbox()
+        P.set_pos(box.x, box.y - 32)
+    }
+    P.mirror()
+
     ;; the camera (FIXME of the original: "a really dirty workaround for
     ;; this strange camera jump")
     C.init(1280.0, 800.0)
-    `tx_player_set_pos(&tg_tux, tx_vec_add(tx_obj_get_pos(&tg_tux.col), tx_vec(-32, 0)));`
-    C.reset(`:number tx_obj_get_pos(&tg_tux.col).x`, `:number tx_obj_get_pos(&tg_tux.col).y`)
-    C.update(1.0)
-    `tx_player_set_pos(&tg_tux, tx_vec_add(tx_obj_get_pos(&tg_tux.col), tx_vec(32, 0)));`
-    C.update(1.0)
+    do {
+        val box = P.bbox()
+        P.set_pos(box.x - 32, box.y)
+        C.reset(box.x - 32, box.y)
+    }
+    C.update(1.0, P.p)
+    do {
+        val box = P.bbox()
+        P.set_pos(box.x + 32, box.y)
+    }
+    C.update(1.0, P.p)
 
     ;; the sector is ready: the view, if any, builds what it draws
     emit @:global :sector
@@ -857,16 +940,16 @@ task Life (lvl, ts, cont, n) {
         if !first {
             val e = await :step
             `tg_step_begin();`
+            K.update(P.ctl)
             loop _,k in e {
                 if k ?? :table {
-                    val c, v = k@0, k@1
-                    `tg_key($c.u.i, $v.u.i);`
+                    K.set_control(P.ctl, k@0, k@1 != 0)
                 }
             }
             ;; `check_end_conditions`
             ifs {
                 life.done => set finishing = true
-                !life.endseq && `:boolean tg_tux.dead` => break :restart
+                !life.endseq && P.p.dead => break :restart
             }
         }
         set first = false
@@ -877,8 +960,8 @@ task Life (lvl, ts, cont, n) {
         } else {
             ;; `Sector::update`: the scripts, the objects, the collisions
             emit :scripts
-            `tg_step_player();`
-            C.update(`:number tg_dt`)
+            P.update(`:number tg_dt`)  ;; the player first (the priority of the object manager)
+            C.update(`:number tg_dt`, P.p)
             emit :update
             ```
             tg_step_end();
@@ -907,4 +990,12 @@ task Session (path) {
     }
 }
 
-[CONTROLS=CONTROLS, status=O.status, Session=Session]
+;; The lines of the trace after a step (tools/bench/README.md): the line
+;; `P` of the player, then the others, in C (game/tux.h), on the output.
+func trace () {
+    val line = P.trace_line(`:number tg_tick`, O.status.coins)
+    `fprintf(stdout, "%s\n", $line:text);`
+    `tg_trace(stdout);`
+}
+
+[CONTROLS=CONTROLS, status=O.status, Session=Session, trace=trace]

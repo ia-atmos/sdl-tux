@@ -1,0 +1,67 @@
+;; The input of a player (`Controller` of SuperTux v0.7.0,
+;; src/control/controller.cpp): what is held now and what was held at the
+;; last step, from which a press and a release are seen; and the
+;; controller that the scripts drive (`CodeController`).
+
+;; `Control`, in the order of the original
+pin CONTROL = [
+    LEFT=0, RIGHT=1, UP=2, DOWN=3, JUMP=4, ACTION=5, ITEM=6, START=7, ESCAPE=8,
+    MENU_SELECT=9, MENU_SELECT_SPACE=10, MENU_BACK=11, REMOVE=12, CHEAT_MENU=13,
+    DEBUG_MENU=14, CONSOLE=15, PEEK_LEFT=16, PEEK_RIGHT=17, PEEK_UP=18, PEEK_DOWN=19,
+]
+val COUNT = 20
+
+;; `Controller::Controller`, `reset`
+func new () {
+    val c = [hold=[], old=[], jump_key=false]
+    loop i in COUNT {
+        set c.hold@i, c.old@i = false, false
+    }
+    c
+}
+func reset (c) {
+    loop i in COUNT {
+        set c.hold@i, c.old@i = false, false
+    }
+    set c.jump_key = false
+}
+
+;; `Controller::hold`, `pressed`, `released`
+func hold (c, k) {
+    c.hold@k
+}
+func pressed (c, k) {
+    !c.old@k && c.hold@k
+}
+func released (c, k) {
+    c.old@k && !c.hold@k
+}
+
+;; `Controller::set_control`
+func set_control (c, k, v) {
+    if k == CONTROL.JUMP {
+        set c.jump_key = v
+    }
+    set c.hold@k = v
+}
+
+;; `Controller::update`, once per step, before the keys of that step
+func update (c) {
+    loop i in COUNT {
+        set c.old@i = c.hold@i
+    }
+}
+
+;; `CodeController::press`, `CodeController::update`
+func press (c, k, v) {
+    set c.hold@k = v
+}
+func code_update (c) {
+    update(c)
+    loop i in COUNT {
+        set c.hold@i = false
+    }
+}
+
+[CONTROL=CONTROL, new=new, reset=reset, hold=hold, pressed=pressed, released=released,
+ set_control=set_control, update=update, press=press, code_update=code_update]
