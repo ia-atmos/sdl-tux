@@ -73,8 +73,11 @@ change).
 | 34 | Excerpt, idiomatic (no-shadow, 2026-12-02): `game/badguy.atm:1062`, `val t = life.byid@other` once at the top of `collision`, where two branches looked it up | | shown |
 | 35 | Excerpt, bad (no-shadow, 2026-12-02): `game/session.atm:724`, `portable (op, self, px, py, d)`: a name picked to avoid the `var x, y` of the same task, not to say more. The task `Life` is too long and holds names of different things in one scope; it gets better when it is split | | shown |
 | 36 | Excerpt, idiomatic (direction as a tag, 2026-12-10): `game/badguy.atm`, `set_action(b, face(b) ++ "-middle")`, the name of the action from the tag of the direction | | shown |
-| 37 | Excerpt, bad (direction as a tag): `game/object.atm`, `dir_tag`, an `ifs` that turns the enum of C of the player into a tag; it goes with #25 | | shown |
+| 37 | Excerpt, bad (direction as a tag): `game/object.atm`, `dir_tag`, an `ifs` that turns the enum of C of the player into a tag; it goes with #25 | | done: gone with the player in Atmos (2026-12-11) |
 | 38 | Excerpt, bad (badguys by class, 2026-12-10): `game/badguy.atm:173`, `func vx (b) { val id = b.id ; `:number TG_PHYS($id.u.i).vx` }`: a native takes only a variable, so each function copies `b.id` first; the physics in C goes with #25 | | shown |
+| 39 | Excerpt, idiomatic (the player in Atmos, 2026-12-11): `game/tuxdraw.atm:66`, `val prefix = match p.bonus { P.BONUS.GROWUP => "big" ... else => "small" }`: the switch of C over the bonus becomes a value | | shown |
+| 40 | Excerpt, bad (the player in Atmos, 2026-12-11): `game/player.atm`, `mirror()`, which copies ten flags of `p` to the struct of C after each entry point, because `tux.h` (the blocks, the badguys) still reads them; it goes with the kernel in Atmos (phase 2 of #25) | | shown |
+| 41 | #25, phase 1 done (2026-12-11, 971440e): the player, its controller and the choice of its sprite in Atmos; physic and collision object still in C. Next: phase 2, the collision kernel (`coll.h`); then phase 4, the glue of `tux.h` | | done |
 
 The details of each item follow, by its old id.
 

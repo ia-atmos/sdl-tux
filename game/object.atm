@@ -210,18 +210,7 @@ task SpriteParticle (sprite, action, x, y, vx, vy, ax, ay, layer) {
     }
 }
 
-;; The direction of the player, a number of C (`Direction`), as a tag.
-func dir_tag (n) {
-    ifs {
-        n == `:number TX_DIR_LEFT`  => :left
-        n == `:number TX_DIR_RIGHT` => :right
-        n == `:number TX_DIR_UP`    => :up
-        n == `:number TX_DIR_DOWN`  => :down
-        else => nil
-    }
-}
-
-[dir_tag=dir_tag, COL=COL, HIT=HIT, PLAYER=PLAYER, KIND=KIND, EVENT=EVENT,
+[COL=COL, HIT=HIT, PLAYER=PLAYER, KIND=KIND, EVENT=EVENT,
  map_offset=map_offset, obj_new=obj_new, status=status, look_new=look_new,
  LAYER_OBJECTS=LAYER_OBJECTS, step_dt=step_dt,
  BouncyCoin=BouncyCoin, HeavyCoin=HeavyCoin, SpriteParticle=SpriteParticle]
