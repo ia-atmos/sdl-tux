@@ -3,7 +3,7 @@
 ;; collisions and their looks, and the objects that both leave (coins
 ;; that rise or fall, particles).
 
-import math, string
+import math, string, to
 
 ```:prelude.h
 #include "game/tux.h"
@@ -188,11 +188,11 @@ pin trace = [on=false, objs=false, camera=false]
 
 ;; `TuxTestTrace::badguy_state`: the line `E` of a badguy `o`, during the
 ;; step
-func trace_state (o, from, to) {
-    set o.state = to
+func trace_state (o, from, into) {
+    set o.state = into
     if trace.on {
-        print(string.format("%d E %d %s %d>%d %.9g %.9g", `:number tg_tick`, o.uid & 0xFFFFFFFF, o.cls,
-            from, to, o.box.x, o.box.y))
+        print(to.stringf("%d E %d %s %d>%d %.9g %.9g", `:number tg_tick`, o.uid & 0xFFFFFFFF, o.cls,
+            from, into, o.box.x, o.box.y))
     }
 }
 
@@ -200,7 +200,7 @@ func trace_state (o, from, to) {
 func trace_badguys () {
     loop _,o in world.objs {
         if o && o.entered && o.uid {
-            print(string.format("%d B %d %s %.9g %.9g %.9g %.9g s=%d d=%s", `:number tg_tick`,
+            print(to.stringf("%d B %d %s %.9g %.9g %.9g %.9g s=%d d=%s", `:number tg_tick`,
                 o.uid & 0xFFFFFFFF, o.cls, o.box.x, o.box.y, o.ph.vx, o.ph.vy, o.state, if o.left => "L" => "R"))
         }
     }

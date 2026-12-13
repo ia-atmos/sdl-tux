@@ -1942,7 +1942,7 @@ func trace_line (tick, coins) {
         :down  => "D"
         else   => "-"
     }
-    string.format("%d P %.9g %.9g %.9g %.9g b=%d d=%s g=%d j=%d k=%d s=%d w=%d y=%d x=%d e=%d c=%d",
+    to.stringf("%d P %.9g %.9g %.9g %.9g b=%d d=%s g=%d j=%d k=%d s=%d w=%d y=%d x=%d e=%d c=%d",
         tick, box.x, box.y, vx(), vy(), p.bonus, d, flag(p.on_ground_flag), flag(p.jumping),
         flag(p.duck), flag(SP.timer_started(p.skidding_timer)), flag(p.swimming),
         flag(p.dying), flag(p.dead), flag(p.winning), coins)

@@ -1019,7 +1019,7 @@ func trace () {
     print(P.trace_line(tick, O.status.coins))
     if O.trace.camera {
         val x, y = C.translation()
-        print(string.format("%d C %.9g %.9g", tick, x, y))
+        print(to.stringf("%d C %.9g %.9g", tick, x, y))
     }
     if O.trace.objs {
         O.trace_badguys()

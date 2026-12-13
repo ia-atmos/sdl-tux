@@ -69,6 +69,6 @@ loop i in (1, to.number(ticks) + 1) {
     val mx, my = CO.movement_of(tux.ph, dt)
     CO.set_movement(tux, mx, my)
     CO.update(cb)
-    print(string.format("%d P %.9g %.9g %.9g %.9g g=%d", i, tux.box.x, tux.box.y,
+    print(to.stringf("%d P %.9g %.9g %.9g %.9g g=%d", i, tux.box.x, tux.box.y,
         tux.ph.vx, tux.ph.vy, if ground => 1 => 0))
 }
