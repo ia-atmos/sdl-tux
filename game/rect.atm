@@ -53,7 +53,7 @@ func middle_y (r) {
 }
 
 ;; `move`, `moved`
-func move (r, dx, dy) {
+func move_ (r, dx, dy) {
     set r.x = r.x + dx
     set r.y = r.y + dy
 }
@@ -93,6 +93,6 @@ func polar (len, a) {
 
 [rect=rect, sized=sized, copy=copy, right=right, bottom=bottom,
  set_left=set_left, set_right=set_right, set_top=set_top, set_bottom=set_bottom,
- middle_x=middle_x, middle_y=middle_y, move=move, moved=moved,
+ middle_x=middle_x, middle_y=middle_y, move=move_, moved=moved,
  contains=contains, overlaps=overlaps, grown=grown,
  dot=dot, length=length, angle=angle, polar=polar]

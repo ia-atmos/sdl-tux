@@ -224,18 +224,18 @@ func block_broken_by (life, b, other, bits) {
 ;; object enters the sector, at the end of the step in which it ends.
 task Riser (ls) {
     var offset = 0
-    val func move () {
+    val func lift () {
         loop _,l in ls {
             `tg_looks[$l.u.i].ty = -32.0f + (float) a_dbl($offset);`
         }
     }
-    move()
+    lift()
     await :flush
     loop {
         await :update
         set offset += 50 * O.step_dt()
         until offset > 32
-        move()
+        lift()
     }
     loop _,l in ls {
         `tg_looks[$l.u.i].ty = 0;`
