@@ -1,6 +1,6 @@
 ;; The data of the game: files read with `X.load`.
 
-import string, io, to
+import string, io, to, bit
 val X = import data             ;; the standard `data` (load), as `data` is the table of the game
 
 pin data = [
@@ -67,29 +67,29 @@ func data.tileset (path) {
             match tag(t) {
                 :tile => {
                     var a = 0
-                    if t.solid    { set a = a | TILE.SOLID }
-                    if t.unisolid { set a = a | TILE.UNISOLID | TILE.SOLID }
-                    if t.brick    { set a = a | TILE.BRICK }
-                    if t.ice      { set a = a | TILE.ICE }
-                    if t.water    { set a = a | TILE.WATER }
-                    if t.hurts    { set a = a | TILE.HURTS }
-                    if t.fire     { set a = a | TILE.FIRE }
-                    if t.walljump { set a = a | TILE.WALLJUMP }
-                    if t.fullbox  { set a = a | TILE.FULLBOX }
-                    if t.coin     { set a = a | TILE.COIN }
-                    if t.goal     { set a = a | TILE.GOAL }
+                    if t.solid    { set a = bit.or(a, TILE.SOLID) }
+                    if t.unisolid { set a = bit.or(bit.or(a, TILE.UNISOLID), TILE.SOLID) }
+                    if t.brick    { set a = bit.or(a, TILE.BRICK) }
+                    if t.ice      { set a = bit.or(a, TILE.ICE) }
+                    if t.water    { set a = bit.or(a, TILE.WATER) }
+                    if t.hurts    { set a = bit.or(a, TILE.HURTS) }
+                    if t.fire     { set a = bit.or(a, TILE.FIRE) }
+                    if t.walljump { set a = bit.or(a, TILE.WALLJUMP) }
+                    if t.fullbox  { set a = bit.or(a, TILE.FULLBOX) }
+                    if t.coin     { set a = bit.or(a, TILE.COIN) }
+                    if t.goal     { set a = bit.or(a, TILE.GOAL) }
                     var d = 0
-                    if t.north { set d = d | TILE.NORTH }
-                    if t.south { set d = d | TILE.SOUTH }
-                    if t.west  { set d = d | TILE.WEST }
-                    if t.east  { set d = d | TILE.EAST }
-                    if t.stop  { set d = d | TILE.STOP }
+                    if t.north { set d = bit.or(d, TILE.NORTH) }
+                    if t.south { set d = bit.or(d, TILE.SOUTH) }
+                    if t.west  { set d = bit.or(d, TILE.WEST) }
+                    if t.east  { set d = bit.or(d, TILE.EAST) }
+                    if t.stop  { set d = bit.or(d, TILE.STOP) }
                     if t.data != nil {
                         set d = t.data
                     }
                     if t.slope_type != nil {
                         set d = t.slope_type
-                        set a = a | TILE.SOLID | TILE.SLOPE
+                        set a = bit.or(bit.or(a, TILE.SOLID), TILE.SLOPE)
                     }
                     add(t.id, a, d, t.object_name, t.object_data)
                 }

@@ -5,7 +5,7 @@ val O = import "../object.atm"
 val SP = import "../sprites.atm"
 val R = import "../rect.atm"
 val CO = import "../coll.atm"
-import math
+import math, bit
 
 set B.BADGUYS.bouncingsnowball = [tag=:Bad.Bouncing, name="bouncingsnowball",
     sprite="images/creatures/bouncing_snowball/bouncing_snowball.sprite"]
@@ -59,7 +59,7 @@ var func B.collision_solid (b :Bad.Bouncing, bits, nx, ny) {
         return nil
     }
     ifs {
-        (bits & O.HIT.BOTTOM) != 0 => {
+        bit.and(bits, O.HIT.BOTTOM) != 0 => {
             if b.state == B.BG.ACTIVE {
                 val bounce = -B.vy(b) * 0.8
                 B.set_vy(b, math.min(-450, bounce))
@@ -68,7 +68,7 @@ var func B.collision_solid (b :Bad.Bouncing, bits, nx, ny) {
                 B.set_vy(b, 0)
             }
         }
-        (bits & O.HIT.TOP) != 0 => B.set_vy(b, 0)
+        bit.and(bits, O.HIT.TOP) != 0 => B.set_vy(b, 0)
         else => nil
     }
 }

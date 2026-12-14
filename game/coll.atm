@@ -28,7 +28,7 @@
 ;; tables, is as in the translation in C that this replaces (the notes of
 ;; game/coll.h, in its history).
 
-import math, vector
+import math, vector, bit
 
 val R = import "rect.atm"
 
@@ -266,8 +266,8 @@ func height () {
 ;; `Tile::check_movement_unisolid`: the slopes compute in doubles, as the
 ;; original ("note switch to double for no good reason")
 func movement_unisolid (attrs, d, mx, my) {
-    if (attrs & TILE_SLOPE) == 0 {
-        val dir = d & UNI_MASK
+    if bit.and(attrs, TILE_SLOPE) == 0 {
+        val dir = bit.and(d, UNI_MASK)
         return ((dir == UNI_NORTH) && (my > -EPSILON)) ||   ;; moving down
                ((dir == UNI_SOUTH) && (my < EPSILON))  ||   ;; moving up
                ((dir == UNI_WEST)  && (mx > -EPSILON)) ||   ;; moving right
@@ -302,8 +302,8 @@ func movement_unisolid (attrs, d, mx, my) {
 
 ;; `Tile::check_position_unisolid`
 func position_unisolid (attrs, d, ob, tb) {
-    if (attrs & TILE_SLOPE) == 0 {
-        val side = d & UNI_MASK
+    if bit.and(attrs, TILE_SLOPE) == 0 {
+        val side = bit.and(d, UNI_MASK)
         return ((side == UNI_NORTH) && ((R.bottom(ob) - SHIFT_DELTA) <= tb.y))         ||
                ((side == UNI_SOUTH) && ((ob.y + SHIFT_DELTA)         >= R.bottom(tb))) ||
                ((side == UNI_WEST)  && ((R.right(ob) - SHIFT_DELTA)  <= tb.x))         ||
@@ -311,7 +311,7 @@ func position_unisolid (attrs, d, ob, tb) {
     }
 
     ;; the line of the surface of the slope: (x, y) and its gradient m
-    val dir, deform = d & DIR_MASK, d & DEFORM_MASK
+    val dir, deform = bit.and(d, DIR_MASK), bit.and(d, DEFORM_MASK)
     val swne = (dir == SOUTHWEST) || (dir == NORTHEAST)     ;; the surface goes down to the right
     var lx, ly, m
     ifs {
@@ -361,21 +361,21 @@ func position_unisolid (attrs, d, ob, tb) {
 
 ;; `Tile::is_collisionful`, `Tile::is_solid(tile_bbox, position, movement)`
 func collisionful (attrs, d, tb, ob, mx, my) {
-    ((attrs & TILE_UNISOLID) == 0) ||
+    (bit.and(attrs, TILE_UNISOLID) == 0) ||
         (movement_unisolid(attrs, d, mx, my) && position_unisolid(attrs, d, ob, tb))
 }
 func solid_at (attrs, d, tb, ob, mx, my) {
-    ((attrs & TILE_SOLID) != 0) && collisionful(attrs, d, tb, ob, mx, my)
+    (bit.and(attrs, TILE_SOLID) != 0) && collisionful(attrs, d, tb, ob, mx, my)
 }
 
 ;; `AATriangle::vertical_flip`
 func vertical_flip (d) {
-    val deform = d & DEFORM_MASK
-    (3 - (d & DIR_MASK)) | ifs {
+    val deform = bit.and(d, DEFORM_MASK)
+    bit.or(3 - bit.and(d, DIR_MASK), ifs {
         deform == DEFORM_BOTTOM => DEFORM_TOP
         deform == DEFORM_TOP    => DEFORM_BOTTOM
         else                    => deform
-    }
+    })
 }
 
 ;; ---------------------------------------------------------------------
@@ -457,7 +457,7 @@ func rectangle_aatriangle (c, rect, tb, d, o) {
     }
     ;; the area of the triangle in its tile (`set_p1`, `set_p2` of a zero
     ;; rectangle)
-    val ab = match d & DEFORM_MASK {
+    val ab = match bit.and(d, DEFORM_MASK) {
         DEFORM_BOTTOM => R.rect(tb.x, tb.y + (tb.h / 2), R.right(tb), R.bottom(tb))
         DEFORM_TOP    => R.rect(tb.x, tb.y, R.right(tb), tb.y + (tb.h / 2))
         DEFORM_LEFT   => R.rect(tb.x, tb.y, tb.x + (tb.w / 2), R.bottom(tb))
@@ -466,7 +466,7 @@ func rectangle_aatriangle (c, rect, tb, d, o) {
     }
     var east_corner, west_corner = false, false
     var px, py, nx, ny, nc
-    match d & DIR_MASK {
+    match bit.and(d, DIR_MASK) {
         SOUTHWEST => {
             set px, py = rect.x, R.bottom(rect)
             set nx, ny, nc = plane(ab.x, ab.y, R.right(ab), R.bottom(ab))
@@ -740,16 +740,16 @@ func collision_tilemap (cb, c, mx, my, dest, o) {
                 val id = tile_id(m, x, y)
                 val attrs = attrs_of(id)
                 ;; skip the tiles that are not solid
-                if (attrs & TILE_SOLID) != 0 {
+                if bit.and(attrs, TILE_SOLID) != 0 {
                     val d = data_of(id)
                     val tb = tile_box(m, x, y)
                     ;; a unisolid tile: solid by the position and the
                     ;; movement relative to the tilemap
-                    val solid = ((attrs & TILE_UNISOLID) == 0) ||
+                    val solid = (bit.and(attrs, TILE_UNISOLID) == 0) ||
                                 solid_at(attrs, d, tb, o.box, mx - m.mvx, my - m.mvy)
                     if solid {
-                        if (attrs & TILE_SLOPE) != 0 {
-                            val sd = if (m.flip & VERTICAL_FLIP) != 0 => vertical_flip(d) => d
+                        if bit.and(attrs, TILE_SLOPE) != 0 {
+                            val sd = if bit.and(m.flip, VERTICAL_FLIP) != 0 => vertical_flip(d) => d
                             val _, bottom = rectangle_aatriangle(c, dest, tb, sd, o)
                             set hits_bottom = hits_bottom || bottom
                         } else {
@@ -781,7 +781,7 @@ func tile_attributes (dest, mx, my) {
                 val id = tile_id(m, x, y)
                 val attrs = attrs_of(id)
                 if collisionful(attrs, data_of(id), tile_box(m, x, y), dest, mx, my) {
-                    set result = result | (if y < b => attrs => (attrs & TILE_ICE))
+                    set result = bit.or(result, (if y < b => attrs => bit.and(attrs, TILE_ICE)))
                 }
             }
         }
@@ -1044,9 +1044,9 @@ func free_of_tiles (r, ignore_unisolid, tiletype) {
             loop y in (t, b) {
                 val id = tile_id(m, x, y)
                 val attrs = attrs_of(id)
-                if ((attrs & tiletype) != 0) && !(((attrs & TILE_UNISOLID) != 0) && ignore_unisolid) {
+                if (bit.and(attrs, tiletype) != 0) && !((bit.and(attrs, TILE_UNISOLID) != 0) && ignore_unisolid) {
                     var touches = true
-                    if (attrs & TILE_SLOPE) != 0 {
+                    if bit.and(attrs, TILE_SLOPE) != 0 {
                         val t2, _ = rectangle_aatriangle(constraints(), r, tile_box(m, x, y), data_of(id), nil)
                         set touches = t2
                     }
@@ -1108,7 +1108,7 @@ func first_intersection (x1, y1, x2, y2, ignore, ignore_obj) {
                     if !outside(m, tx, ty) {
                         val id = tile_id_at(m, tx, ty)
                         ;; FIXME of the original: check collision with slope tiles
-                        if (attrs_of(id) & TILE_SOLID) != 0 {
+                        if bit.and(attrs_of(id), TILE_SOLID) != 0 {
                             ;; (the original does not subtract the offset of the map here)
                             break [tile=id, box=tile_box(m, trunc(tx / 32.0), trunc(ty / 32.0))]
                         }

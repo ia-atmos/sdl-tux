@@ -8,7 +8,7 @@ val SP = import "../sprites.atm"
 val P = import "../player.atm"
 val R = import "../rect.atm"
 val CO = import "../coll.atm"
-import math
+import math, bit
 
 set B.BADGUYS.mrbomb = [tag=:Bad.Walking.Bomb, name="mrbomb",
     sprite="images/creatures/mr_bomb/mr_bomb.sprite", walk_speed=80, max_drop=16, freezable=true]
@@ -64,7 +64,7 @@ var func B.collision_solid (b :Bad.Walking.Bomb, bits, nx, ny) {
         super()
         return nil
     }
-    if (bits & O.HIT.BOTTOM) != 0 {
+    if bit.and(bits, O.HIT.BOTTOM) != 0 {
         B.set_vx(b, 0)
         B.set_vy(b, 0)
     } else {

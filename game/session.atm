@@ -9,7 +9,7 @@
 ;;
 ;;      :stepped
 
-import math, string, to, vector
+import math, string, to, vector, bit
 
 val data   = (import "data.atm").data
 val script = (import "script.atm").script
@@ -108,24 +108,24 @@ func block_del (life, b) {
 ;; hits the block from below (`hit`). The bonus block drops (`try_drop`)
 ;; on 1 or 4, the brick breaks on 1, and both do so before the hit.
 func block_player (b, bits) {
-    if (bits & O.HIT.SIDES) == 0 {
+    if bit.and(bits, O.HIT.SIDES) == 0 {
         return 0                ;; `!hit_.has_direction()`
     }
     val p, bb, pb, vx = P.p, b.o.box, P.p.o.box, P.vx()
     var r = 0
     if p.does_buttjump {
-        set r = r | 1
+        set r = bit.or(r, 1)
     }
     if p.swimboosting && (R.bottom(pb) < (bb.y + CO.SHIFT_DELTA)) {
-        set r = r | 4
+        set r = bit.or(r, 4)
     }
     val in_line = ((vx > 0) && (R.right(pb) < bb.x)) || ((vx < 0) && (pb.x > R.right(bb)))
     ifs {
-        p.swimboosting || ((p.sliding || p.stone) && in_line) => set r = r | 2
+        p.swimboosting || ((p.sliding || p.stone) && in_line) => set r = bit.or(r, 2)
         !p.water_jump && !p.swimming => {
             val xs = (R.right(pb) >= bb.x) && (pb.x <= R.right(bb))
             if (pb.y > (R.bottom(bb) - CO.SHIFT_DELTA)) && xs {
-                set r = r | 2
+                set r = bit.or(r, 2)
             }
         }
     }
@@ -197,7 +197,7 @@ task Block (b) {
 ;; What a block does to another object that touches it while it bounces
 ;; (`Block::collision`): an egg above it jumps.
 func block_other (life, b, other, bits) {
-    if b.bouncing && ((bits & O.HIT.SIDES) != 0) {
+    if b.bouncing && (bit.and(bits, O.HIT.SIDES) != 0) {
         val t = life.byid@other
         if t && (R.bottom(O.obj_of(other).box) < (b.o.box.y + CO.SHIFT_DELTA)) {
             match t.pub.kind {
@@ -213,7 +213,7 @@ func block_other (life, b, other, bits) {
 ;; block from a side (`BonusBlock::collision`, `Brick::collision`).
 func block_broken_by (life, b, other, bits) {
     val t = life.byid@other
-    t && (t.pub.kind == :badguy) && t.pub.can_break && ((bits & O.HIT.SIDES) != 0) &&
+    t && (t.pub.kind == :badguy) && t.pub.can_break && (bit.and(bits, O.HIT.SIDES) != 0) &&
         (R.bottom(O.obj_of(other).box) > (b.o.box.y + CO.SHIFT_DELTA))
 }
 
@@ -272,14 +272,14 @@ task GrowUp (life, x, y, left) {
     ;; `GrowUp::collision_solid`
     val func solid (bits) {
         val ph = ob.ph
-        if (bits & O.HIT.TOP) != 0 {
+        if bit.and(bits, O.HIT.TOP) != 0 {
             set ph.vy = 0.0
         }
-        if ((bits & O.HIT.BOTTOM) != 0) && (ph.vy > 0) {
+        if (bit.and(bits, O.HIT.BOTTOM) != 0) && (ph.vy > 0) {
             set ph.vy = 0.0
         }
-        if ((bits & O.HIT.FLAT) != 0) &&
-           ((((bits & O.HIT.LEFT) != 0) && (ph.vx < 0)) || (((bits & O.HIT.RIGHT) != 0) && (ph.vx > 0)))
+        if (bit.and(bits, O.HIT.FLAT) != 0) &&
+           (((bit.and(bits, O.HIT.LEFT) != 0) && (ph.vx < 0)) || ((bit.and(bits, O.HIT.RIGHT) != 0) && (ph.vx > 0)))
         {
             set ph.vx = -ph.vx
             set ph.ax = -ph.ax
@@ -413,10 +413,10 @@ task BonusBlock (life, objs, scripts, env, x, y, o) {
             if e@0 == O.PLAYER {
                 val r = block_player(b, e@1)
                 ;; a drop (`try_drop`) of a coin opens it, as a hit
-                if (r & 5) != 0 {
+                if bit.and(r, 5) != 0 {
                     try_open()
                 }
-                if (r & 2) != 0 {
+                if bit.and(r, 2) != 0 {
                     try_open()
                 }
             } else {
@@ -501,10 +501,10 @@ task Brick (life, objs, x, y, o) {
             val e = await :hit
             if e@0 == O.PLAYER {
                 val r = block_player(b, e@1)
-                if (r & 1) != 0 {
+                if bit.and(r, 1) != 0 {
                     try_break(true)
                 }
-                if (r & 2) != 0 {
+                if bit.and(r, 2) != 0 {
                     try_break(true)          ;; `Brick::hit`
                 }
             } else {

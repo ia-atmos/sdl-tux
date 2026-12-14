@@ -2,6 +2,7 @@
 ;; is squished on the ground; it kills the player and the badguys it falls
 ;; on. Its state: `:hanging`, `:shaking`, `:falling`, `:squished`.
 
+import bit
 val B = import "../badguy.atm"
 val O = import "../object.atm"
 val SP = import "../sprites.atm"
@@ -89,7 +90,7 @@ var func B.kill_fall (b :Bad.Stalactite) {
 
 ;; `Stalactite::collision_solid`
 var func B.collision_solid (b :Bad.Stalactite, bits, nx, ny) {
-    if (b.st == :falling) && ((bits & O.HIT.BOTTOM) != 0) {
+    if (b.st == :falling) && (bit.and(bits, O.HIT.BOTTOM) != 0) {
         squish(b)
     }
 }

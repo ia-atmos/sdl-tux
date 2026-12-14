@@ -31,7 +31,7 @@
 ;; as an error ends its thread in the original, and is reported on the
 ;; standard error.
 
-import string, to, vector
+import string, to, vector, bit
 
 ```:prelude.c
 static AVal tg_wakeup (double secs) {
@@ -132,8 +132,8 @@ func script.eval (env, e) {
                         :sub  => a - b
                         :mul  => a * b
                         :div  => a / b
-                        :bor  => a | b
-                        :band => a & b
+                        :bor  => bit.or(a, b)
+                        :band => bit.and(a, b)
                         :in   => (b ?? :table) && (b@(if a ?? :bytes => key(a) => a) != nil)
                         else => throw :tux.script, to.stringf("unknown operator %s", op)
                     }

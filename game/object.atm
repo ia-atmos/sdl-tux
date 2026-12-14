@@ -3,7 +3,7 @@
 ;; collisions and their looks, and the objects that both leave (coins
 ;; that rise or fall, particles).
 
-import math, string, to
+import math, string, to, bit
 
 ```:prelude.h
 #include "game/tux.h"
@@ -34,9 +34,10 @@ pin EVENT = [TOUCH=0, ACTIVATE=1]
 ;; The sides of a hit (`CollisionHit`) as bits HIT.*, and FLAT when the
 ;; normal of the slope has no x.
 func hit_bits (h) {
-    (if h.left => HIT.LEFT => 0) | (if h.right => HIT.RIGHT => 0) |
-        (if h.top => HIT.TOP => 0) | (if h.bottom => HIT.BOTTOM => 0) |
-        (if h.crush => HIT.CRUSH => 0) | (if h.nx == 0 => HIT.FLAT => 0)
+    ;; (distinct bits: their sum)
+    (if h.left => HIT.LEFT => 0) + (if h.right => HIT.RIGHT => 0) +
+        (if h.top => HIT.TOP => 0) + (if h.bottom => HIT.BOTTOM => 0) +
+        (if h.crush => HIT.CRUSH => 0) + (if h.nx == 0 => HIT.FLAT => 0)
 }
 
 ;; The offset of a tilemap that has a path, with the path stopped at its
@@ -206,7 +207,7 @@ pin trace = [on=false, objs=false, camera=false]
 func trace_state (o, from, into) {
     set o.state = into
     if trace.on {
-        print(to.stringf("%d E %d %s %d>%d %.9g %.9g", `:number tg_tick`, o.uid & 0xFFFFFFFF, o.cls,
+        print(to.stringf("%d E %d %s %d>%d %.9g %.9g", `:number tg_tick`, bit.and(o.uid, 0xFFFFFFFF), o.cls,
             from, into, o.box.x, o.box.y))
     }
 }
@@ -216,7 +217,7 @@ func trace_badguys () {
     loop _,o in world.objs {
         if o && o.entered && o.uid {
             print(to.stringf("%d B %d %s %.9g %.9g %.9g %.9g s=%d d=%s", `:number tg_tick`,
-                o.uid & 0xFFFFFFFF, o.cls, o.box.x, o.box.y, o.ph.vx, o.ph.vy, o.state, if o.left => "L" => "R"))
+                bit.and(o.uid, 0xFFFFFFFF), o.cls, o.box.x, o.box.y, o.ph.vx, o.ph.vy, o.state, if o.left => "L" => "R"))
         }
     }
 }
@@ -291,17 +292,17 @@ task HeavyCoin (life, objs, x, y, vx) {
         ;; `HeavyCoin::collision_solid`
         loop e on :solid {
             val bits = e@0
-            if (bits & HIT.BOTTOM) != 0 {
+            if bit.and(bits, HIT.BOTTOM) != 0 {
                 if o.ph.vy > 200 {
                     set o.ph.vy = -99.0         ;; it bounces
                 } else {
                     set o.ph.vx, o.ph.vy = 0.0, 0.0
                 }
             }
-            if (bits & (HIT.LEFT | HIT.RIGHT)) != 0 {
+            if bit.and(bits, bit.or(HIT.LEFT, HIT.RIGHT)) != 0 {
                 set o.ph.vx = -o.ph.vx
             }
-            if (bits & HIT.TOP) != 0 {
+            if bit.and(bits, HIT.TOP) != 0 {
                 set o.ph.vy = -o.ph.vy
             }
             set last = bits

@@ -1,5 +1,6 @@
 ;; `Jumpy`: it jumps on the spot, and faces the player.
 
+import bit
 val B = import "../badguy.atm"
 val O = import "../object.atm"
 val P = import "../player.atm"
@@ -16,13 +17,13 @@ var func B.init (b :Bad.Jumpy) {
 ;; `Jumpy::hit`
 func hit (b, bits, nx, ny) {
     ifs {
-        (bits & O.HIT.BOTTOM) != 0 => {
+        bit.and(bits, O.HIT.BOTTOM) != 0 => {
             set b.ground_y = b.o.box.y
             set b.ground_set = true
             B.set_vy(b, if b.state != B.BG.ACTIVE => 0 => -600)
             B.on_ground_hit(b, bits, nx, ny)
         }
-        (bits & O.HIT.TOP) != 0 => B.set_vy(b, 0)
+        bit.and(bits, O.HIT.TOP) != 0 => B.set_vy(b, 0)
     }
     O.HIT.CONTINUE
 }

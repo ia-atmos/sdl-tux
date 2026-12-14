@@ -149,7 +149,7 @@ func draw_map (m, tx, ty, sw, sh) {
     val t = math.max(0, math.floor(rect.y / 32))
     val b = math.min(m.h, math.ceil(R.bottom(rect) / 32))
     val c = m.tint
-    val rgba = (TS.byte(c@0) << 24) | (TS.byte(c@1) << 16) | (TS.byte(c@2) << 8) | TS.byte((c@3 * m.alpha))
+    val rgba = TS.rgba(c@0, c@1, c@2, c@3 * m.alpha)
 
     ;; `TileMap::get_tile_position`
     var px = m.ox + ((l * 1.0) * 32)
@@ -211,9 +211,9 @@ func draw_gradient (gr, sw, sh) {
         }
         val p = (i * 1.0) / (if n == 1 => (n * 1.0) => ((n - 1) * 1.0))
         val func mix (k) {
-            TS.byte(((1.0 - p) * top@k) + (p * bot@k))
+            ((1.0 - p) * top@k) + (p * bot@k)
         }
-        sdl.fill((mix(0) << 24) | (mix(1) << 16) | (mix(2) << 8) | mix(3), x, y, w, h)
+        sdl.fill(TS.rgba(mix(0), mix(1), mix(2), mix(3)), x, y, w, h)
     }
 }
 
@@ -251,8 +251,7 @@ func surface (img, x, y, tx, ty, clip, color) {
     {
         return nil
     }
-    val rgba = (TS.byte(color@0) << 24) | (TS.byte(color@1) << 16) | (TS.byte(color@2) << 8) |
-               TS.byte((color@3 * 1.0))
+    val rgba = TS.rgba(color@0, color@1, color@2, color@3 * 1.0)
     sdl.draw_ex(img, 0, 0, w, h, x - tx, y - ty, w, h, 0, nil, rgba)
 }
 

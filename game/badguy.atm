@@ -24,7 +24,7 @@
 ;; Not done yet: frozen and burning badguys (ice and fire bullets), wind,
 ;; ice physics on ice tiles, and the dead script.
 
-import math, to
+import math, to, bit
 
 val D = import "data.atm"
 val P = import "player.atm"
@@ -318,7 +318,7 @@ func kill_squished (b) {
 
 ;; `update_on_ground_flag`
 func on_ground_hit (b, bits, nx, ny) {
-    if (bits & O.HIT.BOTTOM) != 0 {
+    if bit.and(bits, O.HIT.BOTTOM) != 0 {
         set b.on_ground = true
         set b.nx, b.ny = nx, ny
     }
@@ -372,8 +372,8 @@ func turn_around (b, always) {
 
 ;; whether a hit on the sides is on the side it walks to
 func hits_ahead (b, bits) {
-    (((bits & O.HIT.LEFT) != 0) && (b.dir == :left)) ||
-    (((bits & O.HIT.RIGHT) != 0) && (b.dir == :right))
+    ((bit.and(bits, O.HIT.LEFT) != 0) && (b.dir == :left)) ||
+    ((bit.and(bits, O.HIT.RIGHT) != 0) && (b.dir == :right))
 }
 
 ;; ---------------------------------------------------------------------
@@ -542,20 +542,20 @@ var func collision_solid (b :Bad.Walking, bits, nx, ny) {
     if !b.pub.active {
         super()
     } else {
-        if ((bits & O.HIT.TOP) != 0) && (vy(b) < 0) {
+        if (bit.and(bits, O.HIT.TOP) != 0) && (vy(b) < 0) {
             set_vy(b, 0)
         }
-        if ((bits & O.HIT.BOTTOM) != 0) && (vy(b) > 0) {
+        if (bit.and(bits, O.HIT.BOTTOM) != 0) && (vy(b) > 0) {
             set_vy(b, 0)
         }
-        if ((bits & O.HIT.FLAT) != 0) && hits_ahead(b, bits) {
+        if (bit.and(bits, O.HIT.FLAT) != 0) && hits_ahead(b, bits) {
             turn_around(b)
         }
     }
 }
 
 var func collision_badguy (b :Bad.Walking, t, bits) {
-    if (bits & O.HIT.TOP) != 0 {
+    if bit.and(bits, O.HIT.TOP) != 0 {
         return O.HIT.FORCE
     }
     if hits_ahead(b, bits) {
@@ -617,7 +617,7 @@ func hurt (b) {
 
 ;; whether the first tile of a ray is a slope
 func slope_hit (r) {
-    (r.tile != nil) && (r.tile < CO.sec.count) && ((CO.sec.attrs@(r.tile) & CO.TILE_SLOPE) != 0)
+    (r.tile != nil) && (r.tile < CO.sec.count) && (bit.and(CO.sec.attrs@(r.tile), CO.TILE_SLOPE) != 0)
 }
 
 ;; `BadGuy::might_fall(height)`: over a ledge, by raycasts; down a slope
@@ -636,7 +636,7 @@ func might_fall (b, height) {
         }
         if slope_hit(r) {
             val dir = CO.sec.datas@(r.tile)
-            val d = dir & CO.DIR_MASK
+            val d = bit.and(dir, CO.DIR_MASK)
             val south = (d == CO.SOUTHWEST) || (d == CO.SOUTHEAST)
             val east = (d == CO.NORTHEAST) || (d == CO.SOUTHEAST)
             if south && (if left => east => !east) {
@@ -751,12 +751,12 @@ func try_activate (b) {
 ;; `BadGuy::collision_tile`
 func collision_tile (b, attrs) {
     if b.pub.active {
-        if ((attrs & TILE.WATER) != 0) && ((attrs & TILE.HURTS) == 0) && !b.in_water {
+        if (bit.and(attrs, TILE.WATER) != 0) && (bit.and(attrs, TILE.HURTS) == 0) && !b.in_water {
             set b.in_water = true
         }
-        if ((attrs & TILE.HURTS) != 0) {
-            if hurt(b) || ((attrs & TILE.UNISOLID) != 0) {
-                if (attrs & TILE.FIRE) == 0 {
+        if (bit.and(attrs, TILE.HURTS) != 0) {
+            if hurt(b) || (bit.and(attrs, TILE.UNISOLID) != 0) {
+                if bit.and(attrs, TILE.FIRE) == 0 {
                     kill_fall(b)
                 }
             }

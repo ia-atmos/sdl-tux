@@ -9,7 +9,7 @@
 ;; actions are done: no regions or flip actions, which the sprites of the
 ;; slice do not use (checked when they are read).
 
-import math
+import math, bit
 
 val R = import "rect.atm"
 val SP = import "sprites.atm"
@@ -77,7 +77,7 @@ func mirror (d, a, other) {
         return false
     }
     loop _,f in src.frames {
-        set a.frames@+ = [img=f.img, w=f.w, h=f.h, flip=f.flip ^ FLIP_H]
+        set a.frames@+ = [img=f.img, w=f.w, h=f.h, flip=bit.xor(f.flip, FLIP_H)]
     }
     if (a.hw < 1) && (a.hh < 1) {
         set a.hw, a.hh, a.xo, a.yo = src.hw, src.hh, src.xo, src.yo
@@ -206,6 +206,10 @@ func resume (s) {
 func byte (c) {
     math.floor(c * 255)
 }
+;; a color of the original, components from 0 to 1, as 0xRRGGBBAA
+func rgba (r, g, b, a) {
+    (byte(r) * 0x1000000) + (byte(g) * 0x10000) + (byte(b) * 0x100) + byte(a)
+}
 
 ;; `Sprite::draw`, with no flip of its own, at `x`, `y` of the sector, with
 ;; the translation of the camera `tx`, `ty`, on a screen of `sw` x `sh`
@@ -219,7 +223,7 @@ func draw (s, x, y, tx, ty, sw, sh) {
     if !f.img {
         return nil
     }
-    val vflip = (s.flip & FLIP_V) != 0
+    val vflip = bit.and(s.flip, FLIP_V) != 0
     val px = x - a.xo
     val py = y - (if vflip => (((f.h * 1.0) - a.yo) - a.hh) => a.yo)
 
@@ -231,17 +235,17 @@ func draw (s, x, y, tx, ty, sw, sh) {
         return nil
     }
     val c = s.color
-    val rgba = (byte(c@0) << 24) | (byte(c@1) << 16) | (byte(c@2) << 8) | byte((c@3 * s.alpha))
-    val fl = match f.flip ^ s.flip {
+    val color = rgba(c@0, c@1, c@2, c@3 * s.alpha)
+    val fl = match bit.xor(f.flip, s.flip) {
         0 => nil
         1 => :h
         2 => :v
         3 => :hv
     }
-    sdl.draw_ex(f.img, 0, 0, f.w, f.h, px - tx, py - ty, f.w, f.h, s.angle, fl, rgba)
+    sdl.draw_ex(f.img, 0, 0, f.w, f.h, px - tx, py - ty, f.w, f.h, s.angle, fl, color)
 }
 
 [LOOPS_CONTINUED=LOOPS_CONTINUED, FLIP_H=FLIP_H, FLIP_V=FLIP_V,
  data_new=data_new, find=find, action=action, images=images, mirror=mirror, clone=clone,
  of_image=of_image, new=new, frames=frames, animation_done=animation_done, update=update,
- set_action=set_action, resume=resume, byte=byte, draw=draw]
+ set_action=set_action, resume=resume, byte=byte, rgba=rgba, draw=draw]
