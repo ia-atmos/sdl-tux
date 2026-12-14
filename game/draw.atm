@@ -1,0 +1,404 @@
+;; The drawing of a sector, over the SDL environment: the tilemaps, the
+;; gradients, the backgrounds, the decals, the player and the looks of the
+;; objects, as the original draws them with its SDL renderer
+;; (`TileMap::draw`, `Gradient::draw`, `Background::draw`, `Canvas`,
+;; `SDLPainter`, of SuperTux v0.7.0), in 32-bit floats.
+;;
+;; What is drawn is a list of drawables, in the order of the objects of the
+;; sector, sorted by layer with a stable sort at each frame, as the canvas
+;; of the original sorts its requests. Each drawable has a `kind`, its
+;; `layer`, and its `order`.
+
+import math, vector
+
+val R = import "rect.atm"
+val SP = import "sprites.atm"
+val TS = import "sprite.atm"
+val O = import "object.atm"
+val CO = import "coll.atm"
+
+;; the directions of a gradient, and the alignments of a background
+pin GRADIENT = &[HORIZONTAL=0, VERTICAL=1, HORIZONTAL_SECTOR=2, VERTICAL_SECTOR=3]
+pin ALIGN = &[NONE=0, LEFT=1, RIGHT=2, TOP=3, BOTTOM=4]
+
+;; the drawables of the sector; the tiles in use, by id, with their frames;
+;; the order of the next object; the looks of the level that have an
+;; order; the order of each look that has one, by its index
+pin dr = [items=[], tiles=[], order=0, looks_level=0, lorder=[], sprites=[]]
+
+func reset () {
+    set dr.items, dr.tiles, dr.order, dr.looks_level, dr.lorder = [], [], 0, 0, []
+    set dr.sprites = []
+}
+
+func item (it, layer) {
+    set it.layer, it.order = layer, dr.order
+    set dr.order = dr.order + 1
+    set dr.items@+ = it
+    it
+}
+
+;; ---------------------------------------------------------------------
+;; The tiles
+
+;; whether the tile `id` is in a tilemap of the sector
+func used (id) {
+    dr.tiles@id != nil
+}
+
+;; a tile of the tileset in use: its frames per second, and then its
+;; frames (`frame`), each a part of an image
+func tile (id, fps) {
+    if used(id) {
+        set dr.tiles@id = [fps=fps * 1.0, frames=[]]
+    }
+}
+func frame (id, img, sx, sy, w, h) {
+    set dr.tiles@id.frames@+ = [img=img, sx=sx, sy=sy, w=w, h=h]
+}
+
+;; A tilemap: its tiles (row by row), its size, its layer, its speed, its
+;; alpha and its tint [r, g, b, a], and its offset.
+func map (tiles, w, h, layer, sx, sy, alpha, tint, ox, oy) {
+    loop _,id in tiles {
+        if dr.tiles@id == nil {
+            set dr.tiles@id = false         ;; used, with no frames yet
+        }
+    }
+    item([kind=:map, tiles=tiles, w=w, h=h, sx=sx * 1.0, sy=sy * 1.0, alpha=alpha * 1.0,
+          tint=tint, ox=ox * 1.0, oy=oy * 1.0], layer)
+}
+
+;; Once the tiles have their frames: the tilemaps that draw in one call
+;; per image (`sdl.tiles`), when no tint, no alpha, no offset, and frames
+;; of 32x32 of one image per tile: the ids of each image, and their parts.
+func prepare () {
+    loop _,m in dr.items {
+        if m.kind == :map {
+            val t = m.tint
+            var plain = (m.alpha == 1) && (t@0 == 1) && (t@1 == 1) && (t@2 == 1) && (t@3 == 1) &&
+                        (m.ox == 0) && (m.oy == 0)
+            val groups = []             ;; image -> [img, map, frames, anim]
+            loop _,id in m.tiles {
+                val tl = dr.tiles@id
+                if plain && (id != 0) && tl && (#tl.frames > 0) {
+                    val img = tl.frames@0.img
+                    loop _,f in tl.frames {
+                        if (f.img != img) || (f.w != 32) || (f.h != 32) {
+                            set plain = false
+                        }
+                    }
+                    if plain && img && (groups@img == nil) {
+                        set groups@img = [img=img, map=[], frames=[], anim=[]]
+                    }
+                }
+            }
+            if plain {
+                loop _,g in groups {
+                    loop _,id in m.tiles {
+                        val tl = dr.tiles@id
+                        val mine = (id != 0) && tl && (#tl.frames > 0) && (tl.frames@0.img == g.img)
+                        set g.map@+ = if mine => id => 0
+                        if mine && (g.frames@id == nil) {
+                            val f = tl.frames@0
+                            set g.frames@id = [f.sx, f.sy, f.w, f.h]
+                            if #tl.frames > 1 {
+                                set g.anim@+ = id
+                            }
+                        }
+                    }
+                }
+                set m.groups = groups
+            }
+        }
+    }
+}
+
+;; `Tile::get_current_surface`: the frame of a tile now
+func current (tl) {
+    if #tl.frames > 1 {
+        val n = math.floor(SP.game_time() * tl.fps) % #tl.frames
+        tl.frames@n
+    } else {
+        tl.frames@0
+    }
+}
+
+;; `TileMap::draw`, with the translation of the camera
+func draw_map (m, tx, ty, sw, sh) {
+    if m.alpha == 0 {
+        return nil
+    }
+    val trans_x, trans_y = tx * m.sx, ty * m.sy
+    if m.groups {
+        loop _,g in m.groups {
+            loop _,id in g.anim {
+                val f = current(dr.tiles@id)
+                set g.frames@id = [f.sx, f.sy, f.w, f.h]
+            }
+            sdl.tiles(g.img, g.frames, g.map, m.w, 32, 32, -trans_x, -trans_y)
+        }
+        return nil
+    }
+
+    ;; `DrawingContext::get_cliprect`, `TileMap::get_tiles_overlapping`
+    val rect = R.rect(trans_x, trans_y, trans_x + sw, trans_y + sh)
+    R.move(rect, -m.ox, -m.oy)
+    val l = math.max(0, math.floor(rect.x / 32))
+    val r = math.min(m.w, math.ceil(R.right(rect) / 32))
+    val t = math.max(0, math.floor(rect.y / 32))
+    val b = math.min(m.h, math.ceil(R.bottom(rect) / 32))
+    val c = m.tint
+    val rgba = (TS.byte(c@0) << 24) | (TS.byte(c@1) << 16) | (TS.byte(c@2) << 8) | TS.byte((c@3 * m.alpha))
+
+    ;; `TileMap::get_tile_position`
+    var px = m.ox + ((l * 1.0) * 32)
+    loop x in (l, r) {
+        var py = m.oy + ((t * 1.0) * 32)
+        loop y in (t, b) {
+            val id = m.tiles@((y * m.w) + x)
+            val tl = dr.tiles@id
+            if (id != 0) && tl && (#tl.frames > 0) {
+                val f = current(tl)
+                if f.img {
+                    ;; `Canvas::draw_surface_batch`: the position less the translation
+                    sdl.draw_ex(f.img, f.sx, f.sy, f.w, f.h, px - trans_x, py - trans_y,
+                        f.w, f.h, 0, nil, rgba)
+                }
+            }
+            set py = py + 32
+        }
+        set px = px + 32
+    }
+}
+
+;; ---------------------------------------------------------------------
+;; The gradients
+
+;; A gradient: its colors [r, g, b, a], its direction.
+func gradient (top, bottom, direction, layer) {
+    item([kind=:gradient, top=top, bottom=bottom, dir=direction], layer)
+}
+
+;; `SDLPainter::draw_gradient`, over the screen
+func draw_gradient (gr, sw, sh) {
+    val top, bot = gr.top, gr.bottom
+    val vertical = (gr.dir == GRADIENT.VERTICAL) || (gr.dir == GRADIENT.VERTICAL_SECTOR)
+    val region = R.rect(0.0, 0.0, sw, sh)
+    val d = math.max(math.max(math.abs(top@0 - bot@0), math.abs(top@1 - bot@1)),
+                     math.max(math.abs(top@2 - bot@2), math.abs(top@3 - bot@3)))
+    val n = math.max(math.floor(d * 255), 1)
+    var next = math.floor(if vertical => region.y => region.x)
+    loop i in n {
+        var x, y, w, h
+        if vertical {
+            set x, y = math.floor(region.x), next
+            set w = math.floor(R.right(region) - region.x)
+            set h = math.ceil((R.bottom(region) - region.y) / (n * 1.0))
+            ;; the build-up of rounding errors
+            if next > math.floor(region.y + (((R.bottom(region) - region.y) * (i * 1.0)) / (n * 1.0))) {
+                set h = h - 1
+            }
+            set next = next + h
+        } else {
+            set x, y = next, math.floor(region.y)
+            set w = math.ceil((R.right(region) - region.x) / (n * 1.0))
+            set h = math.floor(R.bottom(region) - region.y)
+            if next > math.floor(region.x + (((R.right(region) - region.x) * (i * 1.0)) / (n * 1.0))) {
+                set w = w - 1
+            }
+            set next = next + w
+        }
+        val p = (i * 1.0) / (if n == 1 => (n * 1.0) => ((n - 1) * 1.0))
+        val func mix (k) {
+            TS.byte(((1.0 - p) * top@k) + (p * bot@k))
+        }
+        sdl.fill((mix(0) << 24) | (mix(1) << 16) | (mix(2) << 8) | mix(3), x, y, w, h)
+    }
+}
+
+;; ---------------------------------------------------------------------
+;; The backgrounds (`Background`, with no fill, no flip, and no change of
+;; color)
+
+;; A background: its images (or nil), its alignment, its layer, its
+;; parallax speed, its scroll speed and offset, and its color.
+func background (top, img, bottom, align, layer, spx, spy, ssx, ssy, ox, oy, color) {
+    item([kind=:background, top=top, img=img, bottom=bottom, align=align,
+          spx=spx * 1.0, spy=spy * 1.0, ssx=ssx * 1.0, ssy=ssy * 1.0, ox=ox * 1.0, oy=oy * 1.0,
+          color=color], layer)
+}
+
+;; `Background::update`, at each step
+func update (dt) {
+    loop _,b in dr.items {
+        if b.kind == :background {
+            set b.ox = b.ox + (b.ssx * dt)
+            set b.oy = b.oy + (b.ssy * dt)
+        }
+    }
+}
+
+;; `Canvas::draw_surface`, at a position of the sector, with the
+;; translation of the camera: nothing if out of the clip rectangle
+func surface (img, x, y, tx, ty, clip, color) {
+    if !img {
+        return nil
+    }
+    val w, h = sdl.size(img)
+    if (x > R.right(clip)) || (y > R.bottom(clip)) ||
+       ((x + (w * 1.0)) < clip.x) || ((y + (h * 1.0)) < clip.y)
+    {
+        return nil
+    }
+    val rgba = (TS.byte(color@0) << 24) | (TS.byte(color@1) << 16) | (TS.byte(color@2) << 8) |
+               TS.byte((color@3 * 1.0))
+    sdl.draw_ex(img, 0, 0, w, h, x - tx, y - ty, w, h, 0, nil, rgba)
+}
+
+;; `Background::draw_image`
+func draw_image (b, px, py, tx, ty, sw, sh) {
+    val lw, lh = CO.width(), CO.height()
+    val piw = ((1.0 - b.spx) * sw) + (lw * b.spx)       ;; `parallax_image_size`
+    val pih = ((1.0 - b.spy) * sh) + (lh * b.spy)
+    val clip = R.rect(tx, ty, tx + sw, ty + sh)
+    if !b.img {
+        return nil
+    }
+    val iw0, ih0 = sdl.size(b.img)
+    val iw, ih = iw0 * 1.0, ih0 * 1.0
+    if (iw == 0) || (ih == 0) {
+        return nil
+    }
+    val iw2, ih2 = iw / 2.0, ih / 2.0
+    val start_x = math.floor((clip.x - (px - (iw / 2.0))) / iw)
+    val end_x   = math.ceil((R.right(clip) - (px + (iw / 2.0))) / iw) + 1
+    val start_y = math.floor((clip.y - (py - (ih / 2.0))) / ih)
+    val end_y   = math.ceil((R.bottom(clip) - (py + (ih / 2.0))) / ih) + 1
+    val func at (img, x, y) {
+        surface(img, x, y, tx, ty, clip, b.color)
+    }
+    match b.align {
+        ALIGN.LEFT => loop y in (start_y, end_y) {
+            at(b.img, px - (piw / 2.0), (py + ((y * 1.0) * ih)) - ih2)
+        }
+        ALIGN.RIGHT => loop y in (start_y, end_y) {
+            at(b.img, (px + (piw / 2.0)) - iw, (py + ((y * 1.0) * ih)) - ih2)
+        }
+        ALIGN.TOP => loop x in (start_x, end_x) {
+            at(b.img, (px + ((x * 1.0) * iw)) - iw2, py - (pih / 2.0))
+        }
+        ALIGN.BOTTOM => loop x in (start_x, end_x) {
+            at(b.img, (px + ((x * 1.0) * iw)) - iw2, (py - ih) + (pih / 2.0))
+        }
+        else => loop y in (start_y, end_y) {
+            loop x in (start_x, end_x) {
+                val qx, qy = (px + ((x * 1.0) * iw)) - iw2, (py + ((y * 1.0) * ih)) - ih2
+                ifs {
+                    b.top && (y < 0)    => at(b.top, qx, qy)
+                    b.bottom && (y > 0) => at(b.bottom, qx, qy)
+                    else                => at(b.img, qx, qy)
+                }
+            }
+        }
+    }
+}
+
+;; `Background::draw`, with a scale of 1
+func draw_background (b, tx, ty, sw, sh) {
+    val lw, lh = CO.width(), CO.height()
+    val rx, ry = lw - sw, lh - sh                       ;; `translation_range`
+    val cx, cy = tx - (rx / 2.0), ty - (ry / 2.0)       ;; `center_offset`
+    val px, py = lw / 2, lh / 2
+    draw_image(b, (px + b.ox) + (cx * (1.0 - b.spx)), (py + b.oy) + (cy * (1.0 - b.spy)), tx, ty, sw, sh)
+}
+
+;; ---------------------------------------------------------------------
+;; The sprites: the decals, the player, and the looks of the objects
+
+;; A decal: a sprite at a position, with an action, if any.
+func decal (d, x, y, layer, act) {
+    val s = TS.new(d)
+    if act {
+        TS.set_action(s, act, -1)
+    }
+    item([kind=:sprite, s=s, x=x * 1.0, y=y * 1.0], layer)
+}
+
+;; The player, the first object: its sprite, where, its layer, and whether
+;; it is drawn (game/tuxdraw.atm).
+func player (pl) {
+    item([kind=:player, pl=pl], 51)
+}
+
+;; The next object of the level that has a look takes its order.
+func look_level () {
+    set dr.lorder@(dr.looks_level) = dr.order
+    set dr.order = dr.order + 1
+    set dr.looks_level = dr.looks_level + 1
+}
+
+;; A look of an object, with the data of its sprite, once.
+func look_bind (l, d) {
+    set l.s = TS.new(d)
+    set l.s.last = l.born
+    if dr.lorder@(l.i) == nil {
+        set dr.lorder@(l.i) = dr.order
+        set dr.order = dr.order + 1
+    }
+}
+
+func draw_look (l, tx, ty, sw, sh) {
+    val s = l.s
+    if l.changed {
+        TS.set_action(s, l.action, l.loops)
+        if l.loops != -1 {
+            set s.loops = l.loops       ;; `set_animation_loops`
+        }
+        set l.changed = false
+    }
+    set s.angle, s.alpha = l.angle, l.alpha
+    set s.flip = if l.vflip => TS.FLIP_V => 0
+    TS.draw(s, l.x + l.dx, l.y, tx, ty + l.ty, sw, sh)
+}
+
+;; ---------------------------------------------------------------------
+
+;; A frame of the sector, with the translation of the camera. The objects
+;; draw in their order (the player first), and then the requests are
+;; sorted by layer.
+func draw (tx, ty, sw, sh) {
+    val all = []
+    loop _,it in dr.items {
+        if it.kind == :player {
+            set it.layer = it.pl.layer
+        }
+        set all@+ = it
+    }
+    loop _,l in O.world.looks {
+        if l.alive && !l.hidden && l.s {
+            set all@+ = [kind=:look, l=l, layer=l.layer, order=dr.lorder@(l.i)]
+        }
+    }
+    vector.sort(all, \(a, b) {
+        (a.layer < b.layer) || ((a.layer == b.layer) && (a.order < b.order))
+    })
+    loop _,it in all {
+        match it.kind {
+            :map        => draw_map(it, tx, ty, sw, sh)
+            :gradient   => draw_gradient(it, sw, sh)
+            :background => draw_background(it, tx, ty, sw, sh)
+            :player     => {
+                if it.pl.visible {
+                    TS.draw(it.pl.s, it.pl.x, it.pl.y, tx, ty, sw, sh)
+                }
+            }
+            :sprite     => TS.draw(it.s, it.x, it.y, tx, ty, sw, sh)
+            :look       => draw_look(it.l, tx, ty, sw, sh)
+        }
+    }
+}
+
+[GRADIENT=GRADIENT, ALIGN=ALIGN, dr=dr, reset=reset, used=used, tile=tile, frame=frame,
+ map=map, prepare=prepare, gradient=gradient, background=background, update=update,
+ decal=decal, player=player, look_level=look_level, look_bind=look_bind, draw=draw]

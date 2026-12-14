@@ -61,14 +61,15 @@ fi
 
 # frames of a level with no blocks nor badguys, with decals: the same as
 # the official ones (the second one but for a seam of one tilemap, see
-# the TODO)
+# the TODO; where the seam falls depends on the order of the tiles:
+# sdl.tiles draws them row by row, the original column by column)
 if [ -d "$ROOT/../env-sdl" ]; then
     SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy SDL_ATM_MUTE=1 SDL_ATM_FRAMES=201:15 \
     SDL_ATM_KEYS="10:dn:Right,120:up:Right" SDL_ATM_SHOT="50:$TMP/dec-50.png,200:$TMP/dec-200.png" \
         tst/game.sh tst/levels/decals.stl
     out/pngdiff tst/shots/official-dec-50.png "$TMP/dec-50.png" 0 > /dev/null || { echo "shot: dec-50 differs from the official one"; exit 1; }
     n=$(out/pngdiff tst/shots/official-dec-200.png "$TMP/dec-200.png" 0 | awk '{print $1}')
-    [ "$n" -le 219 ] || { echo "shot: dec-200 differs from the official one in $n pixels"; exit 1; }
+    [ "$n" -le 238 ] || { echo "shot: dec-200 differs from the official one in $n pixels"; exit 1; }
     echo "shot: decals ok (frame 50 the same as the official one, frame 200 in all but $n pixels)"
 fi
 
@@ -103,7 +104,7 @@ if [ -d "$ROOT/../env-sdl" ]; then
         tst/env-play.sh tst/levels/snow.stl 2739 "$IN" > /dev/null
     for t in 599 2738; do
         n=$(out/pngdiff tst/shots/official-snow-$t.png "$TMP/snow-$t.png" 0 | awk '{print $1}')
-        [ "$n" -le 207 ] || { echo "shot: snow-$t differs from the official one in $n pixels"; exit 1; }
+        [ "$n" -le 79 ] || { echo "shot: snow-$t differs from the official one in $n pixels"; exit 1; }
     done
-    echo "shot: snowballs ok (frames 599 and 2738 the same as the official ones but for 207 pixels of a seam)"
+    echo "shot: snowballs ok (frames 599 and 2738 the same as the official ones but for 79 pixels of a seam)"
 fi

@@ -1,0 +1,247 @@
+;; The sprites as they are drawn: their actions and their animation, as
+;; the original (`SpriteData::parse_action`, `Sprite`, of SuperTux v0.7.0),
+;; in 32-bit floats, over the SDL environment. (The logic keeps its own
+;; animations, for its timing: game/sprites.atm.)
+;;
+;; The data of a sprite is a table: its actions, in the order of its file
+;; (an action that mirrors another comes after it), each with its frames
+;; (an image, its size, and its flip). Only images, mirror and clone
+;; actions are done: no regions or flip actions, which the sprites of the
+;; slice do not use (checked when they are read).
+
+import math
+
+val R = import "rect.atm"
+val SP = import "sprites.atm"
+val D = import "data.atm"
+val data = D.data
+
+val LOOPS_CONTINUED = -100      ;; `Sprite::LOOPS_CONTINUED`
+;; the flips of a frame and of a sprite, as bits
+val FLIP_H, FLIP_V = 1, 2
+
+;; ---------------------------------------------------------------------
+;; `SpriteData`
+
+func data_new () {
+    [actions=[], byname=[]]
+}
+func find (d, name) {
+    d.byname@(data.hash(name))
+}
+
+;; `SpriteData::parse_action`, the beginning: an action with its fields;
+;; `hit` is its hitbox, of 0, 2 or 4 values
+func action (d, name, hit, fps, loops, loop_frame, family) {
+    val n = if hit => #hit => 0
+    val a = [
+        name=name, family=family || ("::" ++ name),
+        xo=0.0, yo=0.0, hw=0.0, hh=0.0,
+        fps=if fps != nil => (fps * 1.0) => 10.0,
+        loops=if loops != nil => loops => -1, custom=(loops != nil),
+        loop_frame=if loop_frame != nil => math.max(1, loop_frame) => 1,
+        frames=[],
+    ]
+    if n == 4 {
+        set a.hh, a.hw = hit@3 * 1.0, hit@2 * 1.0
+    }
+    if n >= 2 {
+        set a.yo, a.xo = hit@1 * 1.0, hit@0 * 1.0
+    }
+    set d.actions@+ = a
+    set d.byname@(data.hash(name)) = a
+    a
+}
+
+;; (images ...): the frames, then the hitbox from their size; each image
+;; is [img=, w=, h=]
+func images (a, imgs) {
+    var mw, mh = 0.0, 0.0
+    loop _,i in imgs {
+        set a.frames@+ = [img=i.img, w=i.w, h=i.h, flip=0]
+        set mw = math.max(mw, i.w * 1.0)
+        set mh = math.max(mh, i.h * 1.0)
+    }
+    if a.hw < 1 {
+        set a.hw = mw - a.xo
+    }
+    if a.hh < 1 {
+        set a.hh = mh - a.yo
+    }
+}
+
+;; (mirror-action name): the frames of the other, flipped horizontally
+func mirror (d, a, other) {
+    val src = find(d, other)
+    if !src {
+        return false
+    }
+    loop _,f in src.frames {
+        set a.frames@+ = [img=f.img, w=f.w, h=f.h, flip=f.flip ^ FLIP_H]
+    }
+    if (a.hw < 1) && (a.hh < 1) {
+        set a.hw, a.hh, a.xo, a.yo = src.hw, src.hh, src.xo, src.yo
+    }
+    if !a.custom && src.custom {
+        set a.custom, a.loops = true, src.loops
+    }
+    if a.fps == 0 {
+        set a.fps = src.fps
+    }
+    if a.family ?? ("::" ++ a.name) {
+        set a.family = src.family
+    }
+    true
+}
+
+;; (clone-action name): everything of the other but the name (and the
+;; family, unless it is the default one)
+func clone (d, a, other) {
+    val src = find(d, other)
+    if !src {
+        return false
+    }
+    val own = a.family ?? ("::" ++ a.name)
+    set a.xo, a.yo, a.hw, a.hh, a.fps = src.xo, src.yo, src.hw, src.hh, src.fps
+    set a.loops, a.custom, a.loop_frame, a.frames = src.loops, src.custom, src.loop_frame, src.frames
+    if own {
+        set a.family = src.family
+    }
+    true
+}
+
+;; A sprite of one image (`SpriteData` of an image file): the action
+;; "default", with the size of the image as its hitbox.
+func of_image (d, img, w, h) {
+    images(action(d, "default", nil, nil, nil, nil, nil), [[img=img, w=w, h=h]])
+}
+
+;; ---------------------------------------------------------------------
+;; `Sprite`
+
+;; `Sprite::Sprite`: the action "default", or else the first one of an
+;; unordered map in the original, which is not known here: the first one
+;; of the file.
+func new (d) {
+    [data=d, act=find(d, "default") || d.actions@0, frame=0.0, idx=0, loops=-1,
+     last=SP.game_time(), paused=false, angle=0.0, color=[1.0, 1.0, 1.0, 1.0],
+     alpha=1.0, flip=0]
+}
+
+func frames (s) {
+    #s.act.frames
+}
+
+;; `Sprite::animation_done`
+func animation_done (s) {
+    s.loops == 0
+}
+
+;; `Sprite::update`
+func update (s) {
+    val a = s.act
+    if !a {
+        return nil
+    }
+    val now = SP.game_time()
+    val inc = if s.last > 0 => (a.fps * (now - s.last)) => 0.0
+    set s.last = now
+    if s.paused {
+        return nil
+    }
+    set s.frame = s.frame + inc
+    loop {
+        while s.frame >= 1.0
+        set s.frame = s.frame - 1.0
+        set s.idx = s.idx + 1
+    }
+    loop {
+        while (s.idx >= frames(s)) && !animation_done(s)
+        ;; loop the animation
+        set s.idx = s.idx - (frames(s) - (a.loop_frame - 1))
+        set s.loops = s.loops - 1
+    }
+    if animation_done(s) {
+        set s.frame = 0.0
+        set s.idx = frames(s) - 1
+    }
+}
+
+;; `Sprite::set_action(name, loops)`
+func set_action (s, name, loops) {
+    val cur = s.act
+    if cur && (cur.name ?? name) {
+        return nil
+    }
+    val a = find(s.data, name)
+    if !a {
+        return nil
+    }
+    ;; automatically resume if a new action is set
+    set s.paused = false
+    ;; the loops were set to continued: those of the previous action
+    if loops == LOOPS_CONTINUED {
+        set s.act = a
+        update(s)
+        return nil
+    }
+    ;; the loops of the new action, if it has them, over the parameter
+    set s.loops = if a.custom => a.loops => loops
+    if !cur || (cur.family !? a.family) {
+        set s.frame, s.idx = 0.0, 0
+    }
+    set s.act = a
+    set s.last = SP.game_time()
+}
+
+;; `Sprite::resume_animation`
+func resume (s) {
+    if s.paused {
+        set s.paused = false
+        set s.last = SP.game_time()
+    }
+}
+
+;; a color component of the original, 0 to 1, as a byte
+func byte (c) {
+    math.floor(c * 255)
+}
+
+;; `Sprite::draw`, with no flip of its own, at `x`, `y` of the sector, with
+;; the translation of the camera `tx`, `ty`, on a screen of `sw` x `sh`
+func draw (s, x, y, tx, ty, sw, sh) {
+    val a = s.act
+    if !a || (#a.frames == 0) {
+        return nil
+    }
+    update(s)
+    val f = a.frames@(s.idx)
+    if !f.img {
+        return nil
+    }
+    val vflip = (s.flip & FLIP_V) != 0
+    val px = x - a.xo
+    val py = y - (if vflip => (((f.h * 1.0) - a.yo) - a.hh) => a.yo)
+
+    ;; `Canvas::draw_surface`: nothing if out of the clip rectangle
+    val clip = R.rect(tx, ty, tx + sw, ty + sh)
+    if (px > R.right(clip)) || (py > R.bottom(clip)) ||
+       ((px + (f.w * 1.0)) < clip.x) || ((py + (f.h * 1.0)) < clip.y)
+    {
+        return nil
+    }
+    val c = s.color
+    val rgba = (byte(c@0) << 24) | (byte(c@1) << 16) | (byte(c@2) << 8) | byte((c@3 * s.alpha))
+    val fl = match f.flip ^ s.flip {
+        0 => nil
+        1 => :h
+        2 => :v
+        3 => :hv
+    }
+    sdl.draw_ex(f.img, 0, 0, f.w, f.h, px - tx, py - ty, f.w, f.h, s.angle, fl, rgba)
+}
+
+[LOOPS_CONTINUED=LOOPS_CONTINUED, FLIP_H=FLIP_H, FLIP_V=FLIP_V,
+ data_new=data_new, find=find, action=action, images=images, mirror=mirror, clone=clone,
+ of_image=of_image, new=new, frames=frames, animation_done=animation_done, update=update,
+ set_action=set_action, resume=resume, byte=byte, draw=draw]

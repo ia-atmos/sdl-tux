@@ -151,7 +151,7 @@ func block_bounce (b, hitter) {
     if hitter {
         ;; the player, or an explosion, with its middle at `hitter`
         val a = block_angle(b, if hitter == true => R.middle_x(P.p.o.box) => hitter)
-        `tg_looks[$l.u.i].angle = (float) a_dbl($a);`
+        set l.angle = a
     }
 }
 
@@ -161,7 +161,7 @@ func block_bounce (b, hitter) {
 ;; `set_action("empty")`: the hitbox of its image
 func block_empty (b) {
     val l = b.l
-    `tg_look_action($l.u.i, "empty");`
+    O.look_action(l, "empty", -1)
     CO.set_size(b.o, 32.0, 32.0)
 }
 
@@ -184,7 +184,7 @@ task Block (b) {
                     CO.set_movement(b.o, 0.0, offset)
                     set b.dir = 0
                     set b.bouncing = false
-                    `tg_looks[$l.u.i].angle = 0;`
+                    set l.angle = 0.0
                 }
                 else => {
                     CO.set_movement(b.o, 0.0, b.dir * dt)
@@ -226,7 +226,7 @@ task Riser (ls) {
     var offset = 0
     val func lift () {
         loop _,l in ls {
-            `tg_looks[$l.u.i].ty = -32.0f + (float) a_dbl($offset);`
+            set l.ty = -32.0 + offset
         }
     }
     lift()
@@ -238,7 +238,7 @@ task Riser (ls) {
         lift()
     }
     loop _,l in ls {
-        `tg_looks[$l.u.i].ty = 0;`
+        set l.ty = 0.0
     }
 }
 
@@ -249,8 +249,8 @@ task GrowUp (life, x, y, left) {
     val px, py = x, y - 32
     val l  = O.look_new(sprite, px, py, O.LAYER_OBJECTS)
     val sh = O.look_new(sprite, px, py, O.LAYER_OBJECTS)
-    `tg_look_action($sh.u.i, "shadow");`
-    `tg_looks[$l.u.i].angle = (float) a_dbl($px) * 360.0f / (32.0f * 3.14159265358979323846f);`
+    O.look_action(sh, "shadow", -1)
+    set l.angle = (px * 360.0) / (32.0 * 3.14159265358979323846)
     defer {
         O.look_del(l)
         O.look_del(sh)
@@ -306,7 +306,7 @@ task GrowUp (life, x, y, left) {
         loop on :update {
             if ob.ph.vx != 0 {
                 val a = (ob.box.x * 360.0) / (32.0 * 3.14159265358979323846)
-                `tg_looks[$l.u.i].angle = (float) a_dbl($a);`
+                set l.angle = a
             }
             O.physic_move(ob)
         }
@@ -781,7 +781,7 @@ task Life (lvl, ts, cont, n) {
         set CO.sec.attrs@id, CO.sec.datas@id = a, ts.datas@id
     }
     O.world_reset()
-    `tg_grand_init(); tg_looks_n = 0;`      ;; the random numbers, once; no looks
+    `tg_grand_init();`      ;; the random numbers, once
 
     pin objs = tasks()
     pin life = [byid=[], endseq=false, running=false, done=false, stopped=false, n=n]

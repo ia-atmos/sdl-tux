@@ -3,9 +3,6 @@
 ;; floats of the original, operation by operation. The other modes
 ;; (manual, autoscroll, scrollto), the scale, and the earthquake are not
 ;; done yet.
-;;
-;; The C reads its translation (`tg_cam.translation`: the drawing, what is
-;; on the screen, the trace), which `publish` gives it after each change.
 
 import math
 
@@ -45,15 +42,6 @@ func height () {
     CO.height()
 }
 
-;; the translation, for the C
-func publish () {
-    val x, y, w, h = cam.x, cam.y, cam.sw, cam.sh
-    ```
-    tg_cam.translation = tx_vec((float) a_dbl($x), (float) a_dbl($y));
-    tg_cam.screen_size = tx_vec((float) a_dbl($w), (float) a_dbl($h));
-    ```
-}
-
 ;; `Camera::Camera`
 func init (w, h) {
     set cam.sw, cam.sh = w, h
@@ -61,7 +49,6 @@ func init (w, h) {
     set cam.peek_x, cam.peek_y, cam.cached_x, cam.cached_y = 0, 0, 0, 0
     set cam.earthquake, cam.shake_speed, cam.shake_x, cam.shake_y = 0, 0, 0, 0
     set cam.shake = SP.timer()
-    publish()
 }
 
 ;; `Camera::keep_in_bounds`, not in the mode "manual": a translation, in
@@ -92,7 +79,6 @@ func reset (px, py) {
     set cam.shake.period = 0
     set cam.x, cam.y = keep_in_bounds(cam.x, cam.y)
     set cam.cached_x, cam.cached_y = cam.x, cam.y
-    publish()
 }
 
 ;; `Camera::shake`: the timer runs for 100 times the duration, as in the
@@ -194,7 +180,6 @@ func update (dt, pl) {
     set cam.x = cam.x + ((cam.sw * (1.0 - 1.0)) / 2.0)
     set cam.y = cam.y + ((cam.sh * (1.0 - 1.0)) / 2.0)
     update_shake()
-    publish()
 }
 
 ;; `Sector::get().get_camera().get_rect().contains(pos)`
@@ -210,9 +195,14 @@ func translation () {
     (cam.x, cam.y)
 }
 
+;; `m_screen_size`
+func screen () {
+    (cam.sw, cam.sh)
+}
+
 ;; `Camera::get_center`
 func center () {
     (cam.x + (cam.sw / 2.0), cam.y + (cam.sh / 2.0))
 }
 
-[init=init, reset=reset, shake=shake, update=update, contains=contains, center=center, translation=translation]
+[init=init, reset=reset, shake=shake, update=update, contains=contains, center=center, translation=translation, screen=screen]

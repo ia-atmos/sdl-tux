@@ -115,7 +115,7 @@ var func B.grab (b :Bad.Walking.Bomb, x, y, d) {
         ;; it faces the other way than Tux, its loops continued
         val act = "ticking-" ++ B.face(b)
         set b.anim.name = act
-        `tg_look_action_loops($l.u.i, $act:text, -100);`
+        O.look_action(l, act, -100)
         B.colgroup(b, O.COL.DISABLED)
     }
     B.grab_move(b, x, y)

@@ -77,7 +77,7 @@ func map_offset (sec, o) {
 ;; player, 0, is game/player.atm). As in the original, an object that is
 ;; created enters the collisions at the end of the step (`flush`), and one
 ;; that is removed is not valid at once, and leaves at the end of the step.
-pin world = [objs=[], looks=[]]
+pin world = [objs=[], looks=[], foremost=0]
 
 func world_reset () {
     set world.objs, world.looks = [], []
@@ -129,9 +129,10 @@ func physic_move (o) {
 ;; Where the looks of the objects are drawn: at their boxes, before a
 ;; frame.
 func looks_place () {
-    loop l,o in world.looks {
-        val x, y = o.box.x, o.box.y
-        `tg_looks[$l.u.i].x = (float) a_dbl($x); tg_looks[$l.u.i].y = (float) a_dbl($y);`
+    loop _,l in world.looks {
+        if l.obj {
+            set l.x, l.y = l.obj.box.x, l.obj.box.y
+        }
     }
 }
 
@@ -147,18 +148,32 @@ pin status = [coins=100, state=[]]
 ;; The response to a collision is the field `resp` of its `pub`, which
 ;; the task changes as its behavior changes.
 
-;; The look of an object (game/tux.h): its sprite, at a position, in a
-;; layer. Gives its index. It goes at the box of an object, if any
-;; (`look_obj`), until it is gone (`look_del`).
+;; The look of an object: what the view draws of it (game/draw.atm), a
+;; sprite at a position, in a layer, in the order in which the looks are
+;; created (`i`). It goes at the box of an object, if any (`look_obj`),
+;; until it is gone (`look_del`). With no view, it is only kept.
+;;
+;;   action, loops, changed   the action of the sprite, set by `look_action`
+;;   angle, alpha, vflip      how it is drawn (flipped upside down)
+;;   hidden                   not drawn (an inactive badguy)
+;;   dx, ty                   added to its x (a shake), to the translation
+;;   born                     the game time of its creation
 func look_new (sprite, x, y, layer) {
-    `:number tg_look_new($sprite:text, (float) a_dbl($x), (float) a_dbl($y), (int) $layer.u.i)`
+    val l = [i=#world.looks, sprite="" ++ sprite, action=nil, loops=-1, changed=false,
+             x=x * 1.0, y=y * 1.0, angle=0.0, alpha=1.0, layer=layer, alive=true,
+             hidden=false, vflip=false, ty=0.0, dx=0.0, born=SP.game_time(), obj=nil, s=nil]
+    set world.looks@+ = l
+    l
 }
 func look_obj (l, o) {
-    set world.looks@l = o
+    set l.obj = o
 }
 func look_del (l) {
-    set world.looks@l = nil
-    `tg_look_del($l.u.i);`
+    set l.alive, l.obj = false, nil
+}
+;; the action of the sprite of a look, with its loops (-1: forever)
+func look_action (l, act, loops) {
+    set l.action, l.loops, l.changed = "" ++ act, loops || -1, true     ;; its own copy: it outlives its object
 }
 
 ;; `graphicsRandom.rand(lo, hi)`, `randf(lo, hi)`
@@ -236,9 +251,7 @@ task BouncyCoin (x, y, emerge, sprite) {
         val layer = if emerge_distance > 0 => LAYER_OBJECTS - 5 => LAYER_OBJECTS + 5
         val time_left = 0.5 - (SP.game_time() - t0)
         val alpha = if time_left < 0.2 => time_left / 0.2 => 1
-        `tg_looks[$l.u.i].y = (float) a_dbl($py);`
-        `tg_looks[$l.u.i].layer = (int) $layer.u.i;`
-        `tg_looks[$l.u.i].alpha = (float) a_dbl($alpha);`
+        set l.y, l.layer, l.alpha = py, layer, alpha
     }
     look()
     await :flush
@@ -311,7 +324,7 @@ task SpriteParticle (sprite, action, x, y, vx, vy, ax, ay, layer) {
     var py = y - (box@1 + (((box@1 + box@3) - box@1) / 2))
     var vx_, vy_ = vx, vy
     val l = look_new(sprite, px, py, layer)
-    `tg_look_action_loops($l.u.i, $action:text, 1);`
+    look_action(l, action, 1)
     defer {
         look_del(l)
     }
@@ -328,8 +341,7 @@ task SpriteParticle (sprite, action, x, y, vx, vy, ax, ay, layer) {
         set vx_ += ax * dt
         set vy_ += ay * dt
         until !C.contains(px, py)
-        `tg_looks[$l.u.i].x = (float) a_dbl($px);`
-        `tg_looks[$l.u.i].y = (float) a_dbl($py);`
+        set l.x, l.y = px, py
         ;; the sprite advances when it is drawn, after the step
         SP.anim_update(a)
     }
@@ -340,6 +352,6 @@ task SpriteParticle (sprite, action, x, y, vx, vy, ax, ay, layer) {
  obj_del=obj_del, obj_of=obj_of, rand_i=rand_i, rand_f=rand_f, particles=particles,
  trace=trace, trace_state=trace_state, trace_badguys=trace_badguys, flush=flush, physic_move=physic_move,
  touches_player=touches_player, looks_place=looks_place, look_obj=look_obj,
- look_del=look_del, status=status, look_new=look_new,
+ look_del=look_del, look_action=look_action, status=status, look_new=look_new,
  LAYER_OBJECTS=LAYER_OBJECTS, step_dt=step_dt,
  BouncyCoin=BouncyCoin, HeavyCoin=HeavyCoin, SpriteParticle=SpriteParticle]

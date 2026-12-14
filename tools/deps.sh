@@ -9,7 +9,7 @@
 set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 LANG_COMMIT=5a8d77d9
-ENV_COMMIT=f667cb0
+ENV_COMMIT=e2fb8b6
 
 fetch () {   # dir repository commit
     if [ ! -d "$ROOT/../$1" ]; then

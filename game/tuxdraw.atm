@@ -1,8 +1,9 @@
 ;; The drawing of the player (`Player::draw` of SuperTux v0.7.0): the
 ;; action of its sprite, chosen before each frame, and whether and how it
 ;; is drawn. With one player: no tag, no arrow of multiplayer; with no air
-;; arrow, no bubbles, and no santa hat yet. The sprite itself is drawn by C
-;; (game/sprite.h, `tp_sprite`).
+;; arrow, no bubbles, and no santa hat yet. The sprite itself is drawn by
+;; game/draw.atm, from `tux`: its sprite `s`, where, its layer, and whether
+;; it is drawn.
 ;;
 ;; It also gives the player (game/player.atm) its sprite: the actions that
 ;; `Player::update` sets, its angle, and `animation_done`, which ends the
@@ -14,36 +15,42 @@ import math, string, vector
 val P = import "player.atm"
 val SP = import "sprites.atm"
 val K = import "controller.atm"
+val TS = import "sprite.atm"
+val O = import "object.atm"
 
 val IDLE_STAGES = ["stand", "scratch", "idle"]
 val LOOPS_CONTINUED = -100          ;; `Sprite::LOOPS_CONTINUED`
 val TIME_UNTIL_IDLE = 5000
 val MAX_RUN_XM = 320.0
 
+;; the sprite of the player, made again at each life, and how it is drawn
+pin tux = [data=nil, s=nil, x=0.0, y=0.0, layer=51, visible=false]
+
 ;; `MovingSprite::set_action(name, loops)` of the player: no hitbox
 func set_action (name, loops) {
-    `ts_set_action(&tp_sprite, $name:text, (int) $loops.u.i);`
+    TS.set_action(tux.s, name, loops)
 }
 ;; the name of the action of the sprite
 func current () {
-    `:bytes ts_act(&tp_sprite) ? ts_act(&tp_sprite)->name : ""`
+    if tux.s.act => tux.s.act.name => ""
 }
 func animation_done () {
-    `:boolean ts_animation_done(&tp_sprite)`
+    TS.animation_done(tux.s)
 }
 func pause () {
-    `tp_sprite.is_paused = 1;`
+    set tux.s.paused = true
 }
-;; `Sprite::resume_animation`
 func resume () {
-    `if (tp_sprite.is_paused) { tp_sprite.is_paused = 0; tp_sprite.last_ticks = tx_game_time; }`
+    TS.resume(tux.s)
 }
 
-;; the sprite of the player, for the player
-func enable () {
-    set P.sprite.init = \{ `ts_init(&tp_sprite, &tp_data);` }
-    set P.sprite.set_angle = \{ `tp_sprite.angle = (float) a_dbl($it);` }
-    set P.sprite.get_angle = \{ `:number tp_sprite.angle` }
+;; the sprite of the player, of the data `d` (images/creatures/tux/), for
+;; the player
+func enable (d) {
+    set tux.data = d
+    set P.sprite.init = \{ set tux.s = TS.new(tux.data) }
+    set P.sprite.set_angle = \{ set tux.s.angle = it * 1.0 }
+    set P.sprite.get_angle = \{ tux.s.angle }
     set P.sprite.animation_done = animation_done
     set P.sprite.pause = pause
     set P.sprite.resume = resume
@@ -87,7 +94,7 @@ func choose () {
     ;; set Tux sprite action
     ifs {
         p.dying => {
-            `tp_sprite.angle = 0.0f;`
+            set tux.s.angle = 0.0
             set_action("gameover", -1)
         }
         p.growing => {
@@ -116,7 +123,7 @@ func choose () {
                 if p.was_crawling_before_slide || was_growing_before {
                     ;; `Sprite::set_frame(get_frames())`: skip the "duck"
                     ;; animation
-                    `tp_sprite.frameidx = ts_frames(&tp_sprite);`
+                    set tux.s.idx = TS.frames(tux.s)
                     set p.was_crawling_before_slide = false
                 }
             }
@@ -167,7 +174,7 @@ func choose () {
                     SP.timer_start(p.idle_timer, TIME_UNTIL_IDLE / 1000.0)
                     set_action(act(IDLE_STAGES@(p.idle_stage)), LOOPS_CONTINUED)
                     if !p.should_fancy_idle {
-                        `tp_sprite.animation_loops = -1;`
+                        set tux.s.loops = -1
                         set p.fancy_idle_active = false
                     } else {
                         set p.fancy_idle_active = true
@@ -182,7 +189,7 @@ func choose () {
                         if p.idle_stage >= #IDLE_STAGES {
                             set p.idle_stage = #IDLE_STAGES - 1
                             set_action(act(IDLE_STAGES@(p.idle_stage)), -1)
-                            `tp_sprite.animation_loops = -1;`
+                            set tux.s.loops = -1
                         } else {
                             set_action(act(IDLE_STAGES@(p.idle_stage)), 1)
                         }
@@ -193,7 +200,7 @@ func choose () {
                     if (p.idle_stage != 0) || (cur !? want) {
                         set p.idle_stage = 0
                         set_action(want, -1)
-                        `tp_sprite.animation_loops = -1;`
+                        set tux.s.loops = -1
                     }
                     set p.fancy_idle_active = false
                 }
@@ -204,7 +211,7 @@ func choose () {
             set p.fancy_idle_active = false
         }
     }
-    if p.dying => `:number tp_layer_dying` => 51       ;; LAYER_OBJECTS + 1
+    if p.dying => (O.world.foremost + 1) => 51       ;; LAYER_OBJECTS + 1
 }
 
 ;; Whether the sprite is drawn: not while it blinks, safe after a damage.
@@ -226,18 +233,14 @@ func color () {
         p.bonus == P.BONUS.EARTH => (1.0, 0.9, 0.6)
         else => (1.0, 1.0, 1.0)
     }
-    ```
-    tp_sprite.color[0] = (float) a_dbl($r); tp_sprite.color[1] = (float) a_dbl($g);
-    tp_sprite.color[2] = (float) a_dbl($b); tp_sprite.color[3] = 1.f;
-    ```
+    set tux.s.color = [r, g, b, 1.0]
 }
 
 ;; Before a frame: the action, the layer, and whether it is drawn.
 func frame () {
-    val layer, vis = choose(), visible()
-    val x, y = P.p.o.box.x, P.p.o.box.y
-    `tp_layer = (int) $layer.u.i; tp_visible = a_truthy($vis);`
-    `tp_x = (float) a_dbl($x); tp_y = (float) a_dbl($y);`
+    set tux.layer = choose()
+    set tux.visible = visible()
+    set tux.x, tux.y = P.p.o.box.x, P.p.o.box.y
 }
 
-[enable=enable, frame=frame, color=color]
+[tux=tux, enable=enable, frame=frame, color=color]

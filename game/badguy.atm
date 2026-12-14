@@ -108,8 +108,8 @@ task Explosion (life, x, y, push_strength) {
         set st = :exploding
         C.shake(0.1, 0.0, 10.0)
         set a.loops = 1                         ;; `set_animation_loops(1)`
-        `tg_looks[$l.u.i].angle = tr_randf(&tg_grand, 0, 360);`
-        `tg_look_action_loops($l.u.i, "default", 1);`
+        set l.angle = O.rand_f(0.0, 360.0)
+        O.look_action(l, "default", 1)
         O.particles(-360, 360, 450.0, 900.0, 100)
         if push_strength > 0 {
             val cx = R.middle_x(o.box)
@@ -242,7 +242,7 @@ func set_action (b, act, loops) {
         SP.anim_set(b.anim, b.sprite, act, lp)
         set b.anim.name = act
     }
-    `tg_look_action_loops($l.u.i, $act:text, (int) $lp.u.i);`
+    O.look_action(l, act, lp)
     CO.set_size(b.o, aw * 1.0, ah * 1.0)
 }
 func set_dir (b, d) {
@@ -261,18 +261,18 @@ func set_state (b, s) {
             BG.FADING   => SP.timer_start(b.state_timer, 0.2 * b.alpha)
             BG.ACTIVE   => {
                 group(b, b.colgroup_active)
-                `tg_looks[$l.u.i].hidden = 0;`
+                set l.hidden = false
             }
             BG.INACTIVE => {
                 if (last == BG.SQUISHED) || (last == BG.FALLING) {
                     set b.removed = true
                 }
                 group(b, O.COL.DISABLED)
-                `tg_looks[$l.u.i].hidden = 1;`
+                set l.hidden = true
             }
             BG.FALLING => {
                 group(b, O.COL.DISABLED)
-                `tg_looks[$l.u.i].vflip = 1;`
+                set l.vflip = true
             }
             else => nil
         }
@@ -412,7 +412,7 @@ var func kill_fall (b :Bad) {
         gravity(b, true)
         set_state(b, BG.FALLING)
         val l = b.l
-        `tg_looks[$l.u.i].layer = tg_foremost + 1;`
+        set l.layer = O.world.foremost + 1
         run_dead_script(b)
     }
 }
@@ -722,7 +722,7 @@ func update (b) {
             } else {
                 set b.alpha = b.alpha_before * (1.0 - SP.timer_progress(b.state_timer))
                 val l, a = b.l, b.alpha
-                `tg_looks[$l.u.i].alpha = (float) a_dbl($a);`
+                set l.alpha = a
             }
         }
         BG.FALLING => {
@@ -772,7 +772,7 @@ task BadGuy (life, objs, o, cls, uid) {
     val id = ob.id
     val l = O.look_new(sprite, o.x, o.y, cls.layer || O.LAYER_OBJECTS)
     O.look_obj(l, ob)
-    `tg_looks[$l.u.i].hidden = 1;`
+    set l.hidden = true
     set pub = [resp=O.HIT.FORCE, kind=:badguy, active=false, freezable=cls.freezable,
                can_break=false, cls=cls.tag, walks=(cls.tag ?? :Bad.Walking)]
     set life.byid@id = task
