@@ -958,26 +958,16 @@ task Life (lvl, ts, cont, n) {
     }
 
     ;; the steps: `GameSession::update`
-    var first = cont
-    var finishing = false
-    val r = loop {
-        if !first {
-            val e = await :step
-            `tg_step_begin();`
-            K.update(P.ctl)
-            loop _,k in e {
-                if k ?? :table {
-                    K.set_control(P.ctl, k@0, k@1 != 0)
-                }
-            }
-            ;; `check_end_conditions`
-            ifs {
-                life.done => set finishing = true
-                !life.endseq && P.p.dead => break :restart
+    val func begin (e) {
+        `tg_step_begin();`
+        K.update(P.ctl)
+        loop _,k in e {
+            if k ?? :table {
+                K.set_control(P.ctl, k@0, k@1 != 0)
             }
         }
-        set first = false
-
+    }
+    val func update () {
         if life.running && life.stopped {
             ;; Tux is stopped: only the sequence moves
             emit :endseq
@@ -994,21 +984,34 @@ task Life (lvl, ts, cont, n) {
             emit :flush
         }
         emit @:global :stepped
-        until finishing, :won
     }
-    r
+
+    ;; a life restarted after a death starts in the step of the death
+    if !cont {
+        begin(await :step)
+    }
+    loop {
+        update()
+        begin(await :step)
+        ;; `check_end_conditions`: the level is done, after one more step
+        if life.done {
+            update()
+            break :won
+        }
+        if !life.endseq && P.p.dead {
+            break :restart
+        }
+    }
 }
 
 task Session (path) {
     pin lvl = data.load(path)
     pin ts  = data.tileset("/images/tiles.strf")
-    var cont = false
-    var n = 0
+    ;; the lives after the first start in the step of the death before
+    var n = 0           ;; the number of the life
     loop {
         set n += 1
-        val r = await Life(lvl, ts, cont, n)
-        until r == :won
-        set cont = true
+        until (await Life(lvl, ts, n > 1, n)) == :won
     }
 }
 
