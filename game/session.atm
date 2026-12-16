@@ -615,25 +615,23 @@ pin TUX = [
     },
 ]
 
-;; The touch of a trigger by the player (`TriggerBase`): calls `f` when the
-;; player starts to touch it. The player touches it in the collisions of a
-;; step, and stops touching it at the update of a step with no collision
-;; since the update before.
-task Touch (f) {
+;; The touch of a trigger by the player (`TriggerBase`): he starts to touch
+;; it in the collisions of a step (`Touched`), and stops touching it at the
+;; update of a step with no collision since the update before (`Left`).
+task Touched () {
+    await :hit -> filter \{ it@0 == O.PLAYER }
+}
+task Left () {
     loop {
-        await :hit -> filter \{ it@0 == O.PLAYER }
-        f()
-        loop {
+        await :update
+        val again = par :any {
             await :update
-            val again = par :any {
-                await :update
-                false
-            } with {
-                await :hit -> filter \{ it@0 == O.PLAYER }
-                true
-            }
-            while again
+            false
+        } with {
+            await Touched()
+            true
         }
+        while again
     }
 }
 
@@ -655,21 +653,21 @@ task ScriptTrigger (life, scripts, env, o) {
         set life.byid@id = nil
         O.obj_del(ob)
     }
-    val mine = if o.button => O.EVENT.ACTIVATE => O.EVENT.TOUCH
-    var runs = 0
-    val func event (ev) {
-        if (ev == mine) && !(o.oneshot && (runs >= 1)) {
-            set runs += 1
-            spawn @scripts script.Script(env, o.script, "ScriptTrigger")
+    ;; it runs at each touch, or at each press of up in it; once, if
+    ;; `oneshot`
+    loop {
+        if o.button {
+            await :activate
+        } else {
+            await Touched()
+        }
+        spawn @scripts script.Script(env, o.script, "ScriptTrigger")
+        until o.oneshot
+        if !o.button {
+            await Left()
         }
     }
-    par {
-        await Touch(\{ event(O.EVENT.TOUCH) })
-    } with {
-        loop on :activate {
-            event(O.EVENT.ACTIVATE)
-        }
-    }
+    await :never        ;; spent, it stays in the sector
 }
 
 ;; A trigger that starts a sequence when the player touches it: the end of
@@ -684,9 +682,11 @@ task SequenceTrigger (life, o) {
         O.obj_del(ob)
     }
     val seq = if o.sequence => SEQS@(data.key(o.sequence)) => SEQ.END
-    await Touch(\{
+    loop {
+        await Touched()
         P.trigger_sequence(seq)
-    })
+        await Left()
+    }
 }
 
 ;; The end of a level, Tux walks out (`EndSequenceWalk`): its controller,
