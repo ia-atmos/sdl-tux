@@ -41,6 +41,18 @@ func timer_progress (t) {
     (game_time() - t.start) / t.period
 }
 
+;; A timer of the original that a task awaits: it starts now, and ends at
+;; the first step after this one at which it is checked as expired, as
+;; `Timer::check` in an update.
+task Wait (period) {
+    val t = timer()
+    timer_start(t, period)
+    loop {
+        await :update
+        until timer_check(t)
+    }
+}
+
 ;; The box of an action of a sprite: [x, y, w, h], the hitbox and its
 ;; offset, or nil if there is no such action.
 func sprite_box (path, action) {
@@ -186,4 +198,4 @@ func anim_done (a) {
 [game_time=game_time, timer=timer, timer_start=timer_start, timer_check=timer_check,
  timer_started=timer_started, timer_gone=timer_gone, timer_progress=timer_progress,
  sprite_box=sprite_box, sprite_hitbox=sprite_hitbox, sprite_action=sprite_action,
- anim_new=anim_new, anim_set=anim_set, anim_update=anim_update, anim_done=anim_done]
+ anim_new=anim_new, anim_set=anim_set, anim_update=anim_update, anim_done=anim_done, Wait=Wait]

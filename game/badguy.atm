@@ -100,12 +100,9 @@ task Explosion (life, x, y, push_strength) {
     pin a = SP.anim_new()
     SP.anim_set(a, sprite, "default", -1)
     set a.name = "default"
-    var st = :waiting
-    pin fading = SP.timer()
 
     ;; `Explosion::explode`
     val func explode () {
-        set st = :exploding
         C.shake(0.1, 0.0, 10.0)
         set a.loops = 1                         ;; `set_animation_loops(1)`
         set l.angle = O.rand_f(0.0, 360.0)
@@ -139,34 +136,16 @@ task Explosion (life, x, y, push_strength) {
     }
 
     par :any {
+        ;; it explodes at its first update, kills what it touches while it
+        ;; explodes, and fades
         await :flush
-        loop {
-            await :update
-            match st {
-                :waiting => {
-                    explode()
-                    SP.timer_start(fading, 0.15)
-                }
-                :exploding => {
-                    if SP.timer_check(fading) {
-                        SP.timer_start(fading, 1.5)
-                        set st = :fading
-                    }
-                }
-                :fading => nil
-            }
-            until (st == :fading) && SP.timer_check(fading)
-        }
-    } with {
-        ;; the sprite advances when it is drawn, after the step
-        loop on :stepped {
-            SP.anim_update(a)
-        }
-    } with {
-        ;; `Explosion::collision`: kills what it touches, while it explodes
-        loop e on :hit {
-            set pub.resp = O.HIT.ABORT
-            if (st == :exploding) && (a.idx <= 8) {
+        await :update
+        explode()
+        par :any {
+            await SP.Wait(0.15)
+        } with {
+            ;; `Explosion::collision`, in the first frames of its sprite
+            loop e on :hit -> filter \{ a.idx <= 8 } {
                 if e@0 == O.PLAYER {
                     if !P.p.stone {
                         P.kill(false)
@@ -178,6 +157,12 @@ task Explosion (life, x, y, push_strength) {
                     }
                 }
             }
+        }
+        await SP.Wait(1.5)
+    } with {
+        ;; the sprite advances when it is drawn, after the step
+        loop on :stepped {
+            SP.anim_update(a)
         }
     }
 }
