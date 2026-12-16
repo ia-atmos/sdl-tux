@@ -11,7 +11,7 @@
 ;; With `TUX_TRACE=1`, it prints the trace of the player after each step,
 ;; as the official game does (tools/bench/README.md).
 
-import os
+import math, os
 
 val S = import "session.atm"
 val CONTROLS, status, Session = S.CONTROLS, S.status, S.Session
@@ -66,29 +66,19 @@ spawn {
 pin view_ = spawn View(path)
 pin session = spawn Session(path)
 
-;; `ScreenManager::loop_iter`: the time of the frames in steps. In the test
-;; mode, one step per frame.
-```:prelude.c
-static float tg_elapsed;
-static int tg_steps (double us) {
-    const float sps = 1.0f / (1000.0f / 15.0f);
-    if (SDL_TESTING) {
-        return 1;
-    }
-    tg_elapsed += (float) (us / 1000000.0);
-    if (tg_elapsed > 4 * sps) {
-        tg_elapsed = 4 * sps;
-    }
-    int n = (int) floorf(tg_elapsed / sps);
-    tg_elapsed -= n * sps;
-    return n;
-}
-```
-
+;; `ScreenManager::loop_iter`: the time of the frames in steps of 15 ms,
+;; at most 4 at once; the time left over goes to the next frame. In the
+;; test mode, one step per frame.
+val SPS = 1.0 / (1000.0 / 15.0)
+var elapsed = 0.0
 loop e on :frame {
-    val us = e.us
-    val n = `:number tg_steps(a_dbl($us))`
-    loop i in n {
+    var n = 1
+    if !sdl.testing() {
+        set elapsed = math.min(elapsed + (e.us / 1000000.0), 4 * SPS)
+        set n = math.floor(elapsed / SPS)
+        set elapsed = elapsed - (n * SPS)
+    }
+    loop in n {
         emit :step (input.keys)
         set input.keys = []
     }

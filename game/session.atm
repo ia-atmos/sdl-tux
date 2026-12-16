@@ -720,9 +720,9 @@ func end_prepare () {
 ;; `EndSequence::start`, `EndSequenceWalk::starting`, and what
 ;; `GameSession::start_sequence` does after them
 func end_start () {
-    `tg_speed = 0.5f;`
+    set SP.time.speed = 0.5
     set walk.last_x = -1.0
-    SP.timer_start(walk.timer, 7.3 * `:number tg_speed`)
+    SP.timer_start(walk.timer, 7.3 * SP.time.speed)
     P.set_winning()
     set P.p.controller = walk.ctl
     set P.p.speedlimit = 230.0      ;; MAX_WALK_XM
@@ -971,7 +971,7 @@ task Life (lvl, ts, cont, n) {
 
     ;; the steps: `GameSession::update`
     val func begin (e) {
-        `tg_step_begin();`
+        SP.step_begin()
         K.update(P.ctl)
         loop _,k in e {
             if k ?? :table {
@@ -986,8 +986,8 @@ task Life (lvl, ts, cont, n) {
         } else {
             ;; `Sector::update`: the scripts, the objects, the collisions
             emit :scripts
-            P.update(`:number tg_dt`)  ;; the player first (the priority of the object manager)
-            C.update(`:number tg_dt`, P.p)
+            P.update(SP.time.dt)       ;; the player first (the priority of the object manager)
+            C.update(SP.time.dt, P.p)
             emit :update
             ;; the collisions, and the objects that come and go
             CO.maps_clear()
@@ -1030,7 +1030,7 @@ task Session (path) {
 ;; The lines of the trace after a step (tools/bench/README.md): the line
 ;; `P` of the player, `C` of the camera, and `B` of the badguys.
 func trace () {
-    val tick = `:number tg_tick`
+    val tick = SP.time.tick
     print(P.trace_line(tick, O.status.coins))
     if O.trace.camera {
         val x, y = C.translation()

@@ -33,15 +33,7 @@
 
 import string, to, vector, bit
 
-```:prelude.c
-static AVal tg_wakeup (double secs) {
-    float t = tx_game_time + (float) secs;
-    return a_num((double) t);
-}
-static int tg_awake (double t) {
-    return ((float) t) < tx_game_time;
-}
-```
+val SP = import "sprites.atm"
 
 pin script = []
 
@@ -150,8 +142,8 @@ task script.Block (env, list) {
         match s@0 {
             :wait    => {
                 val secs = script.eval(env, s@1)
-                val t = `:atmos tg_wakeup(a_dbl($secs))`
-                await :scripts -> filter \{ `:boolean tg_awake(a_dbl($t))` }
+                val t = SP.game_time() + secs
+                await :scripts -> filter \{ t < SP.game_time() }
             }
             :if    => {
                 if script.truthy(script.eval(env, s@1)) {

@@ -1,7 +1,9 @@
-/* The C side of the game: the random numbers of the original
- * (game/random.h), seeded once, and the time of the steps, which the
- * scripts read too. The game itself is Atmos (game/*.atm). Everything
- * here has the prefix `tg_`. */
+/* The C side of the game: the two generators of random numbers of the
+ * original (game/random.h), seeded once. The game itself is Atmos
+ * (game/*.atm). The names have the prefix `tg_`.
+ *
+ * Class of this C (PORTS.md, section 6): numeric fidelity, a std::mt19937
+ * and the distributions of libstdc++, bit for bit. */
 
 #ifndef TG_TUX_H
 #define TG_TUX_H
@@ -9,14 +11,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "random.h"
-
-extern long     tg_tick;
-extern float    tx_game_time;  /* g_game_time */
-
-/* `ScreenManager::m_speed`: 0.5 in the end sequence. The length of a
- * step is `seconds_per_step * m_speed * speed_multiplier`. */
-extern float tg_speed;
-extern float tg_dt;
 
 /* `graphicsRandom`: seeded once, at the start of the game, with
  * TUX_GSEED, or else with the time, as the original. */
@@ -35,13 +29,6 @@ static void tg_grand_init (void) {
         tr_seed(&tg_rand, v ? atoi(v) : 0);
         tg_grand_ready = 1;
     }
-}
-
-/* A logical step begins: its time (the input arrives after it). */
-static void tg_step_begin (void) {
-    tg_dt = (1.0f / (1000.0f / 15.0f)) * tg_speed * 1.f;
-    tx_game_time += tg_dt;
-    tg_tick++;
 }
 
 #endif

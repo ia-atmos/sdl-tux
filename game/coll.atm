@@ -264,7 +264,9 @@ func height () {
 ;; The tiles that are solid from one side (`Tile`)
 
 ;; `Tile::check_movement_unisolid`: the slopes compute in doubles, as the
-;; original ("note switch to double for no good reason")
+;; original ("note switch to double for no good reason"); C of the class
+;; numeric fidelity (PORTS.md, section 6): with 32-bit floats, Atmos has
+;; no doubles (sdl-tux#44)
 func movement_unisolid (attrs, d, mx, my) {
     if bit.and(attrs, TILE_SLOPE) == 0 {
         val dir = bit.and(d, UNI_MASK)

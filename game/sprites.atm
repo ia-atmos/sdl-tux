@@ -9,9 +9,21 @@ val data = D.data
 
 pin sprites = []
 
-;; The game time, in seconds (`g_game_time`).
+;; The time of the game (`g_game_time`, in seconds), the number of the
+;; step, the length of a step, and `ScreenManager::m_speed` (0.5 in the
+;; end sequence).
+pin time = [game=0.0, tick=0, dt=0.0, speed=1.0]
+
 func game_time () {
-    `:number tx_game_time`
+    time.game
+}
+
+;; A logical step begins: its length is `seconds_per_step * m_speed *
+;; speed_multiplier` (the input arrives after it)
+func step_begin () {
+    set time.dt = ((1.0 / (1000.0 / 15.0)) * time.speed) * 1.0
+    set time.game = time.game + time.dt
+    set time.tick = time.tick + 1
 }
 
 
@@ -195,7 +207,7 @@ func anim_done (a) {
     a.loops == 0
 }
 
-[game_time=game_time, timer=timer, timer_start=timer_start, timer_check=timer_check,
+[time=time, step_begin=step_begin, game_time=game_time, timer=timer, timer_start=timer_start, timer_check=timer_check,
  timer_started=timer_started, timer_gone=timer_gone, timer_progress=timer_progress,
  sprite_box=sprite_box, sprite_hitbox=sprite_hitbox, sprite_action=sprite_action,
  anim_new=anim_new, anim_set=anim_set, anim_update=anim_update, anim_done=anim_done, Wait=Wait]
