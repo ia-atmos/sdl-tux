@@ -1,0 +1,78 @@
+# State variables
+
+The state variables of the port, by unit, after the rule of
+`PORTS.md` (ia-atmos/lang, section 2): a `var`, a field of a table or a
+C static that is only read by an `if` or a `match` to decide what to do
+next is a state variable, and goes. Data (positions, velocities, the
+direction, counts of contents) stays. Started on 2026-12-16 (at
+`4abc6e7`); each line says what removes it, or that it is gone and by
+which commit.
+
+Classes, as in the Pingus study: **control** (a flag or a phase enum),
+**period** (a counter or a timer of a period), **sprite** (the frame or
+the end of an animation), **action** (a change of action),
+**data** (stays).
+
+## Gone
+
+| Unit | Variable | Class | Gone by |
+|---|---|---|---|
+| `Explosion` (badguy.atm) | `st` (:waiting, :exploding, :fading) and its timer `fading` | control, period | the phases in sequence, `SP.Wait` (699f128) |
+| `ScriptTrigger` (session.atm) | `runs` (for `oneshot`) | control | its loop ends at `until o.oneshot` (356ef5e) |
+| `Touch` (session.atm) | the callback `f` | continuation | `await Touched()`, `await Left()` (356ef5e) |
+
+## Left
+
+### The session (session.atm)
+
+| Variable | Class | What removes it |
+|---|---|---|
+| `Block`: `b.bouncing`, `b.dir`, `b.original_y` | control | a bounce as a task, restarted by an event `:bounce`; what touches the block while it bounces as a branch of that task |
+| `Block`: `b.breaking` | control | a second loop of bounces, entered at the hit that breaks it |
+| `BonusBlock`: `pub.empty`, `hits` | control, data | a loop over its hits, then an empty phase; two opens in one hit (a buttjump and a hit from below) need care |
+| `Brick`: `empty`, `coins`, `gone` | control, data | the same, and the break as the value of the task |
+| `Riser`: `offset` | data | stays (the height of the riser) |
+| `Life`: `life.endseq`, `life.running`, `life.stopped`, `life.done`, `walk.stopped` | control | the end sequence as a task with phases (walking, stopped, done), the end of the life as the value of `par :any` |
+| `Life`: `first`, `finishing` | control | the first step of a restarted life before the loop; the end as a branch |
+| `Session`: `cont` | control | the first life before the loop |
+| `EndSequenceWalk`: `walk.last_x` | data | stays (where Tux was the step before) |
+
+### The badguys (badguy.atm, bad/)
+
+| Variable | Class | What removes it |
+|---|---|---|
+| `b.state` (`BadGuy::State`: init, inactive, active, squished, fading, falling) | control | each state as a task that returns the next one; the number stays only for the trace (`o.state`, written, never read) |
+| `b.pub.active`, `b.removed`, `b.initialized` | control | the same: the position in the loop of states |
+| `b.state_timer`, `b.alpha_before` | period | `SP.Wait` in the squished and fading states |
+| `b.turn_timer`, `b.turn_counter` | period | a counter of turns in one second (dizzy): a task that awaits turns |
+| `b.grabbed` | control | a grabbed phase, entered by `:grab` and left by `:ungrab` |
+| `b.on_ground`, `b.in_water`, `b.nx`, `b.ny`, `b.slope`, `b.glinting` | data | stay (what the collisions of this step say; the slope found by `might_fall`) |
+| `Iceblock`: `b.ice` (normal, flat, kicked, grabbed, waking), `b.flat_timer`, `b.nokick_timer`, `b.squishcount` | control, period | each state as a task; the timers as `SP.Wait` |
+| `Bomb`: `b.bomb` (normal, ticking) | control | the ticking phase as a task that ends in the explosion |
+| `Stalactite`: `b.st` (hanging, shaking, falling, squished), `b.shake_timer` | control, period | the phases in sequence |
+| `Spiky`: `b.sleep` (sleeping, waking, walking) | control | the phases in sequence |
+| `Jumpy`: `b.ground_set` | control | a first phase until it lands |
+| `Flying`: `b.puff_timer` | period | a branch that awaits `SP.Wait` |
+
+### The player (player.atm, tuxdraw.atm)
+
+`player.atm` is the translation of `Player`, operation by operation:
+its state is the table `p`, as the fields of the original. Its update
+reads them in one function, as the original does.
+
+| Variables | Class | What removes them |
+|---|---|---|
+| `duck`, `crawl`, `jumping`, `can_jump`, `fall_mode`, `on_ground_flag`, `backflipping`, `backflip_direction`, `sliding`, `slidejumping`, `is_slidejump_falling`, `was_crawling_before_slide`, `swimming`, `swimboosting`, `water_jump`, `stone`, `growing`, `dying`, `dead`, `winning`, `deactivated`, `ghost_mode`, `climbing`, `wants_buttjump`, `does_buttjump`, `buttjump_stomp`, `jump_early_apex`, `released_object`, `velocity_override`, `on_left_wall`, `on_right_wall`, `in_walljump_tile`, `can_walljump`, `on_ice`, `ice_this_frame`, `no_water`, `is_intentionally_safe`, `peeking_x`, `peeking_y` | control | the player as a task, its modes (walking, ducking, sliding, swimming, rolling as a stone, climbing, dying) as tasks that return the next one; asked to the author (scope) |
+| `jump_button_timer`, `coyote_timer`, `invincible_timer`, `skidding_timer`, `post_damage_safety_timer`, `temp_safety_timer`, `kick_timer`, `buttjump_timer`, `dying_timer`, `second_growup_sound_timer`, `backflip_timer`, `bubble_timer`, `unduck_hurt_timer`, `idle_timer`, `sliding_rotation_timer` | period | branches that await `SP.Wait`, inside the mode that uses them |
+| `reset_action`, `should_fancy_idle`, `fancy_idle_active`, `idle_stage` (tuxdraw.atm) | action, sprite | the idle animation as a task of the drawing that plays its stages |
+| `dir`, `old_dir`, `bonus`, `boost`, `speedlimit`, `last_ground_y`, `floor_x`, `floor_y`, `swimming_angle`, `swimming_accel_modifier`, `current_sliding_angle`, `target_sliding_angle`, `last_sliding_angle`, `ending_direction`, `grabbed`, `controller`, `visible` | data | stay |
+
+### Others
+
+| Unit | Variable | Class | What removes it |
+|---|---|---|---|
+| `camera.atm` | `last.set` | control | set at the first update: the first one before the loop |
+| `object.atm` | `o.entered`, `o.valid` | control | an object that enters at the flush and leaves at its end as a task; with the collision kernel as it is (a list of tables), they stay for now |
+| `object.atm` | `trace.on`, `trace.objs`, `trace.camera` | configuration | stay (options of the run) |
+| `controller.atm` | `hold`, `old` | data | stay (the keys) |
+| `coll.atm` | the constraints, the hits | data | stay (the collision system computes over data) |
