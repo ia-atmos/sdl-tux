@@ -86,14 +86,13 @@ pin BONUS_DATA = ["coin", "coin", "firegrow", "star", "1up", "icegrow",
 pin BONUS_HITS = [orange=3, purple=5]
 
 ;; A block (`Block`): an object of the collisions, static, that the player
-;; hits from below, and that bounces when hit. Its state is the table `b`:
-;; its id, its look, and its bounce.
+;; hits from below, and that bounces when hit: its id, its object, its look.
 func block_new (life, task_, x, y, h, sprite) {
     val o = O.obj_new(x, y, 32, h, O.COL.STATIC, O.KIND.OTHER)
     val l = O.look_new(sprite, x, y, O.LAYER_OBJECTS + 1)
     O.look_obj(l, o)
     set life.byid@(o.id) = task_
-    [id=o.id, o=o, l=l, original_y=-1, bouncing=false, breaking=false, dir=0]
+    [id=o.id, o=o, l=l]
 }
 
 func block_del (life, b) {
@@ -140,23 +139,16 @@ func block_angle (b, cx) {
     if (offset > 2) || (offset < -2) => 0.0 => (10 * offset)   ;; BUMP_ROTATION_ANGLE
 }
 
-;; `Block::start_bounce`, by the player
-func block_bounce (b, hitter) {
-    val l = b.l
-    if b.original_y == -1 {
-        set b.original_y = b.o.box.y
-    }
-    set b.bouncing = true
-    set b.dir = -90
-    if hitter {
-        ;; the player, or an explosion, with its middle at `hitter`
-        val a = block_angle(b, if hitter == true => R.middle_x(P.p.o.box) => hitter)
-        set l.angle = a
-    }
-}
-
 ;; `Block::start_bounce`: the hitter is the player (`true`), nothing, or the
-;; middle x of an explosion
+;; middle x of an explosion; with `breaks`, the block breaks at the top of
+;; this bounce (`start_break`). The block (`Block`, in the task of the
+;; block) bounces at `:bounce`.
+func block_bounce (b, hitter, breaks) {
+    if hitter {
+        set b.l.angle = block_angle(b, if hitter == true => R.middle_x(P.p.o.box) => hitter)
+    }
+    emit :bounce [breaks]
+}
 
 ;; `set_action("empty")`: the hitbox of its image
 func block_empty (b) {
@@ -165,39 +157,73 @@ func block_empty (b) {
     CO.set_size(b.o, 32.0, 32.0)
 }
 
-;; `Block::update`: the bounce, at each step. Ends when the block breaks
-;; (`break_me`), at the top of the bounce of a block that is breaking.
-task Block (b) {
-    val l = b.l
-    loop {
-        await :update
-        if b.bouncing {
+;; A bounce of a block (`Block::update`): up, at 90 per second, until more
+;; than 8 above its place `y0`, then down, back to it. With `breaks`, the
+;; block breaks at the top (gives true). While it bounces, it acts on what
+;; touches it.
+task Bouncing (life, b, y0, breaks) {
+    par :any {
+        loop e on :hit -> filter \{ it@0 != O.PLAYER } {
+            block_other(life, b, e@0, e@1)
+        }
+    } with {
+        loop {
+            await :update
+            until (y0 - b.o.box.y) > 8
+            CO.set_movement(b.o, 0.0, -90 * O.step_dt())
+        }
+        loop {
             val dt = O.step_dt()
-            val offset = b.original_y - b.o.box.y
+            val offset = y0 - b.o.box.y
             ifs {
                 offset > 8 => {
-                    set b.dir = 90
-                    CO.set_movement(b.o, 0.0, b.dir * dt)
-                    until b.breaking
+                    CO.set_movement(b.o, 0.0, 90 * dt)
+                    if breaks {
+                        return true
+                    }
                 }
-                (offset < (90 * dt)) && (b.dir > 0) => {
+                offset < (90 * dt) => {
                     CO.set_movement(b.o, 0.0, offset)
-                    set b.dir = 0
-                    set b.bouncing = false
-                    set l.angle = 0.0
+                    set b.l.angle = 0.0
+                    return false
                 }
-                else => {
-                    CO.set_movement(b.o, 0.0, b.dir * dt)
-                }
+                else => CO.set_movement(b.o, 0.0, 90 * dt)
             }
+            await :update
         }
+    }
+}
+
+;; The bounces of a block (`Block::start_bounce`, `Block::update`): each hit
+;; starts one again, from where the block is. After a hit that breaks it,
+;; the block breaks at the top of its bounce (`break_me`), and this ends.
+task Block (life, b) {
+    val y0 = b.o.box.y          ;; `m_original_y`
+    var e = await :bounce
+    loop {
+        until e@0
+        set e = par :any {
+            await Bouncing(life, b, y0, false)
+            await :bounce
+        } with {
+            await :bounce
+        }
+    }
+    loop {
+        val broke = par :any {
+            await Bouncing(life, b, y0, true)
+        } with {
+            await :bounce
+            false
+        }
+        until broke
     }
 }
 
 ;; What a block does to another object that touches it while it bounces
 ;; (`Block::collision`): an egg above it jumps.
 func block_other (life, b, other, bits) {
-    if b.bouncing && (bit.and(bits, O.HIT.SIDES) != 0) {
+    if bit.and(bits, O.HIT.SIDES) != 0 {
         val t = life.byid@other
         if t && (R.bottom(O.obj_of(other).box) < (b.o.box.y + CO.SHIFT_DELTA)) {
             match t.pub.kind {
@@ -362,83 +388,80 @@ pin GROWS = [firegrow=BONUS.FIRE, icegrow=BONUS.ICE, airgrow=BONUS.AIR, earthgro
 ;; 32x32.
 task BonusBlock (life, objs, scripts, env, x, y, o) {
     pin b = block_new(life, task, x, y, o.h, o.sprite)
-    set pub = [resp=O.HIT.FORCE, kind=:block, empty=false]
+    set pub = [resp=O.HIT.FORCE, kind=:block]
     defer {
         block_del(life, b)
     }
-    var hits = o.hits
+    var hits = o.hits           ;; the hits left (0: infinite)
 
-    ;; `BonusBlock::try_open`, by the player
-    val func try_open () {
-        if !pub.empty {
-            match o.contents {
-                ("coin") => {
-                    spawn @objs O.BouncyCoin(x, b.o.box.y, true, "images/objects/coin/coin.sprite")
-                    set O.status.coins = math.min(O.status.coins + 1, 9999)
-                }
-                ("script") => nil
-                else => {
-                    val bonus = GROWS@(data.key(o.contents))
-                    if bonus {
-                        ;; `raise_growup_bonus`, away from the player
-                        val left = R.middle_x(P.p.o.box) > R.middle_x(b.o.box)
-                        if P.p.bonus == P.BONUS.NONE {
-                            spawn @objs GrowUp(life, x, b.o.box.y, left)
-                        } else {
-                            spawn @objs Flower(life, x, b.o.box.y, bonus)
-                        }
+    ;; `BonusBlock::try_open`: it gives what it has, and bounces; gives true
+    ;; when it is empty
+    val func open () {
+        match o.contents {
+            ("coin") => {
+                spawn @objs O.BouncyCoin(x, b.o.box.y, true, "images/objects/coin/coin.sprite")
+                set O.status.coins = math.min(O.status.coins + 1, 9999)
+            }
+            ("script") => nil
+            else => {
+                val bonus = GROWS@(data.key(o.contents))
+                if bonus {
+                    ;; `raise_growup_bonus`, away from the player
+                    val left = R.middle_x(P.p.o.box) > R.middle_x(b.o.box)
+                    if P.p.bonus == P.BONUS.NONE {
+                        spawn @objs GrowUp(life, x, b.o.box.y, left)
                     } else {
-                        val c = o.contents
-                        `fprintf(stderr, "bonus block: contents not done: %s\n", $c:text);`
+                        spawn @objs Flower(life, x, b.o.box.y, bonus)
                     }
+                } else {
+                    val c = o.contents
+                    `fprintf(stderr, "bonus block: contents not done: %s\n", $c:text);`
                 }
-            }
-            if o.script {
-                spawn @scripts script.Script(env, o.script, "BonusBlockScript")
-            }
-            block_bounce(b, true)
-            ifs {
-                hits <= 0 => nil        ;; infinite
-                hits == 1 => {
-                    set pub.empty = true
-                    block_empty(b)
-                }
-                else      => set hits -= 1
             }
         }
+        if o.script {
+            spawn @scripts script.Script(env, o.script, "BonusBlockScript")
+        }
+        block_bounce(b, true, false)
+        set hits -= 1
+        if hits == 0 {
+            block_empty(b)
+        }
+        hits == 0
     }
 
     par {
-        loop e on :hit {
-            if e@0 == O.PLAYER {
-                val r = block_player(b, e@1)
-                ;; a drop (`try_drop`) of a coin opens it, as a hit
-                if bit.and(r, 5) != 0 {
-                    try_open()
+        ;; it opens until it is empty: by the player, by a badguy that breaks
+        ;; blocks, by an explosion near (shaken, and opened if nearer)
+        par :any {
+            loop {
+                val e = await :hit
+                val empty = if e@0 == O.PLAYER {
+                    val r = block_player(b, e@1)
+                    ;; a drop (`try_drop`) of a coin opens it, as a hit
+                    val dropped = (bit.and(r, 5) != 0) && open()
+                    dropped || ((bit.and(r, 2) != 0) && open())
+                } else {
+                    block_broken_by(life, b, e@0, e@1) && P.is_alive() && open()
                 }
-                if bit.and(r, 2) != 0 {
-                    try_open()
+                until empty
+            }
+        } with {
+            loop {
+                val e = await :explode
+                val d, cx = e@0, e@1
+                if d <= 100 {
+                    block_bounce(b, cx, false)
                 }
-            } else {
-                if block_broken_by(life, b, e@0, e@1) && P.is_alive() {
-                    try_open()          ;; by the nearest player
-                }
-                block_other(life, b, e@0, e@1)
+                until (d <= 60) && P.is_alive() && open()
             }
         }
-    } with {
-        ;; `Explosion::explode`: shaken, and opened if near
-        loop e on :explode {
-            val d, cx = e@0, e@1
-            if d <= 100 {
-                block_bounce(b, cx)
-                if (d <= 60) && P.is_alive() {
-                    try_open()
-                }
-            }
+        ;; empty, it is only shaken
+        loop e on :explode -> filter \{ it@0 <= 100 } {
+            block_bounce(b, e@1, false)
         }
     } with {
-        await Block(b)
+        await Block(life, b)
     }
 }
 
@@ -464,42 +487,36 @@ task Brick (life, objs, x, y, o) {
     defer {
         block_del(life, b)
     }
-    var empty = false
     var coins = if o.breakable => 0 => 5
 
-    ;; `Brick::try_break`, by the player
-    var gone = false
+    ;; `Brick::try_break`: a coin while it has them (then it is empty), or,
+    ;; breakable, it bounces and breaks at the top if the player is big
+    ;; (`start_break`), or breaks at once (`break_me`, gives true)
     val func try_break (by_player) {
-        if !empty {
-            ifs {
-                coins > 0 => {
-                    spawn @objs O.BouncyCoin(x, b.o.box.y, true, "images/objects/coin/coin.sprite")
-                    set coins -= 1
-                    set O.status.coins = math.min(O.status.coins + 1, 9999)
-                    if coins == 0 {
-                        set empty = true
-                        block_empty(b)
-                    }
-                    block_bounce(b, by_player)
+        ifs {
+            coins > 0 => {
+                spawn @objs O.BouncyCoin(x, b.o.box.y, true, "images/objects/coin/coin.sprite")
+                set coins -= 1
+                set O.status.coins = math.min(O.status.coins + 1, 9999)
+                if coins == 0 {
+                    block_empty(b)
                 }
-                o.breakable => {
-                    if by_player {
-                        block_bounce(b, true)
-                        if P.is_big() {
-                            set b.breaking = true       ;; `start_break`
-                        }
-                    } else {
-                        set gone = true                 ;; `break_me`
-                    }
-                }
+                block_bounce(b, by_player, false)
+                false
             }
+            o.breakable && by_player => {
+                block_bounce(b, true, P.is_big())
+                false
+            }
+            o.breakable => true
+            else => false
         }
     }
 
     par :any {
         loop {
             val e = await :hit
-            if e@0 == O.PLAYER {
+            val gone = if e@0 == O.PLAYER {
                 val r = block_player(b, e@1)
                 if bit.and(r, 1) != 0 {
                     try_break(true)
@@ -507,11 +524,9 @@ task Brick (life, objs, x, y, o) {
                 if bit.and(r, 2) != 0 {
                     try_break(true)          ;; `Brick::hit`
                 }
+                false
             } else {
-                if block_broken_by(life, b, e@0, e@1) {
-                    try_break(false)
-                }
-                block_other(life, b, e@0, e@1)
+                block_broken_by(life, b, e@0, e@1) && try_break(false)
             }
             until gone
         }
@@ -521,15 +536,12 @@ task Brick (life, objs, x, y, o) {
             val e = await :explode
             val d, cx = e@0, e@1
             if d <= 100 {
-                block_bounce(b, cx)
-                if d <= 60 {
-                    try_break(false)
-                }
+                block_bounce(b, cx, false)
             }
-            until gone
+            until (d <= 60) && try_break(false)
         }
     } with {
-        await Block(b)                  ;; it breaks: `break_me`
+        await Block(life, b)            ;; it breaks at the top of its bounce
     }
     block_break(objs, b, o.sprite)
 }
