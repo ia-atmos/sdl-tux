@@ -111,6 +111,7 @@ See C for the decisions taken as recommended.
 | B8 | `default.nut` of World 1 (the keys of the treasure: `add_key`, `remove_key`, `treasure_init`) runs before every init script of the world in the original. It does not change the game of Tux; it becomes Atmos code when a level of the slice calls it | |
 | B9 | When several scripts wake in the same step, the original wakes them in the order of their wake-up times (a heap); the port wakes them in the order of their tasks. The same when their times differ only within a step. To check when a level has two scripts waiting at once | |
 | B10 | T3 to T9 | See the plan |
+| B11 | The phases of the badguy classes (`b.bomb`, `b.st`, `b.sleep`, `b.ice` and its timers, `ground_set`, `puff_timer`) stay until the events of labels (`await t::lbl`, lang `.claude/plans/261217-events.md`) are on lang main; then their tasks, with labels. Decided by the author on 2026-12-17 ("2"); meanwhile, the player mode by mode | Waiting for lang |
 
 ## C. Reported or decided, and not acknowledged
 
