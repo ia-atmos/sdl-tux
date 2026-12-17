@@ -20,7 +20,7 @@ Before writing Atmos, read `ia-atmos/lang` `.claude/plans/IDIOMS.md`
 excerpt and a general rule comes out of it, send it to `atmos` (source
 `sdl-tux#N`, a before and an after).
 
-Last update: 2026-11-20.
+Last update: 2026-12-17.
 
 ## Index of the items
 
@@ -130,13 +130,12 @@ See C for the decisions taken as recommended.
 
 ### Places where exactness forces the form (candidates to relax later)
 
-- `game/coll.h`: the collision system and `Physic` in C, with callbacks,
-  as in the C++. With 32-bit reals in the language, `Physic` and the
-  handlers could be Atmos.
-- `game/player.h`: the whole `Player` in C (3654 lines), with hooks for
-  what reaches outside. Its timers and phases (dying, growing, safe,
-  skidding, the grace times of the jump) are still flags and timers in the
-  struct: they are the first candidates to become tasks.
+- `game/coll.atm`: two native blocks of C that compute in `double`, as
+  the original (#44).
+- `game/player.atm`: the translation of `Player`, its modes as fields
+  of `p` (#B12): its modes change in the middle of an update.
+- `game/badguy.atm`: a state asked from outside comes in at the next
+  update (an event caught by a branch), as `m_state`.
 
 ## Overrides of the base of the badguys (for atmos-oo)
 
