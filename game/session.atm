@@ -702,12 +702,12 @@ task SequenceTrigger (life, o) {
 }
 
 ;; The end of a level, Tux walks out (`EndSequenceWalk`): its controller,
-;; which drives Tux, its timer, the last position of Tux, and whether he
-;; was stopped (`stop_tux`). Reset at each life.
-pin walk = [ctl=K.new(), timer=SP.timer(), last_x=-1.0, stopped=false]
+;; which drives Tux, its timer, and the last position of Tux. Reset at
+;; each life.
+pin walk = [ctl=K.new(), timer=SP.timer(), last_x=-1.0]
 func end_walk () {
     K.reset(walk.ctl)
-    set walk.timer, walk.last_x, walk.stopped = SP.timer(), -1.0, false
+    set walk.timer, walk.last_x = SP.timer(), -1.0
 }
 
 ;; `GameSession::start_sequence`, for the player who calls it
@@ -728,11 +728,12 @@ func end_start () {
     set P.p.speedlimit = 230.0      ;; MAX_WALK_XM
 }
 
-;; `EndSequenceWalk::running`: true when the sequence is done
-func end_running () {
+;; `EndSequenceWalk::running`: true when the sequence is done; `stopped`,
+;; Tux was stopped (`stop_tux`)
+func end_running (stopped) {
     K.code_update(walk.ctl)
     val dir = P.p.ending_direction
-    if (dir != 0) && !walk.stopped {
+    if (dir != 0) && !stopped {
         K.press(walk.ctl, if dir > 0 => K.CONTROL.RIGHT => K.CONTROL.LEFT, true)
         val last, x = walk.last_x, P.bbox().x
         if `:boolean (int) a_dbl($last) == (int) a_dbl($x)` {
@@ -743,27 +744,25 @@ func end_running () {
     SP.timer_check(walk.timer)
 }
 
-;; It moves as an object of the sector, after the others, or alone, when
-;; Tux was stopped. As every object, it enters the sector at the end of the
-;; step in which it is created (`:flush`), and moves from the next step on.
-task EndSequenceWalk (life) {
+;; It moves as an object of the sector (`:update`), after the others, or
+;; alone, when Tux was stopped (`:endseq`). As every object, it enters the
+;; sector at the end of the step in which it is created (`:flush`), and
+;; moves from the next step on. It ends when the sequence is done.
+task EndSequenceWalk () {
     await :flush
     loop {
-        await <:update || :endseq>
-        if end_running() {
-            set life.done = true
-        }
+        val e = await <:update || :endseq>
+        until end_running(e == :endseq)
     }
 }
 
 
 ;; What the player does to the others (`:player`): he activates a trigger,
-;; starts a sequence, grabs an object and lets it go.
-task PlayerHooks (life, trigger, sequence) {
+;; grabs an object and lets it go (the sequences: `Life`).
+task PlayerHooks (life, trigger) {
     loop e on :player {
         match e@0 {
             :trigger  => trigger(e@1, e@2)
-            :sequence => sequence(e@1)
             :grab => {
                 val t = life.byid@(e@1)
                 if t {
@@ -796,7 +795,7 @@ task Life (lvl, ts, cont, n) {
     `tg_grand_init();`      ;; the random numbers, once
 
     pin objs = tasks()
-    pin life = [byid=[], endseq=false, running=false, done=false, stopped=false, n=n]
+    pin life = [byid=[], n=n]
     end_walk()
 
     ;; the collisions of the objects, to their tasks (`:hit`, `:solid`,
@@ -841,32 +840,6 @@ task Life (lvl, ts, cont, n) {
         val t = life.byid@self
         if t {
             emit @t :activate [ev]
-        }
-    }
-
-    ;; `GameSession::start_sequence`
-    val func sequence (seq) {
-        if seq == SEQ.STOPTUX {
-            if !life.endseq {
-                sequence(SEQ.END)
-            }
-            if life.endseq {
-                set life.stopped = true
-                set walk.stopped = true
-            }
-        } else {
-            P.set_winning()
-            if !life.running {
-                if !life.endseq && (seq == SEQ.END) {
-                    set life.endseq = true
-                    spawn @objs EndSequenceWalk(life)
-                }
-                if life.endseq {
-                    end_prepare()
-                    set life.running = true
-                    end_start()
-                }
-            }
         }
     }
 
@@ -931,7 +904,7 @@ task Life (lvl, ts, cont, n) {
     O.flush()
 
     ;; the player at the spawn point (`Sector::activate`)
-    spawn @objs PlayerHooks(life, trigger, sequence)
+    spawn @objs PlayerHooks(life, trigger)
     P.init(P.BONUS.NONE)
     CO.add(P.p.o)
     ;; spawn smalltux below spawnpoint
@@ -979,9 +952,10 @@ task Life (lvl, ts, cont, n) {
             }
         }
     }
-    ;; a step; whether Tux is dead (`m_dead`)
-    val func update () {
-        val dead = if life.running && life.stopped {
+    ;; a step; whether Tux is dead (`m_dead`); `alone`, Tux was stopped in
+    ;; the end sequence, and only the sequence moves
+    val func update (alone) {
+        val dead = if alone {
             ;; Tux is stopped: only the sequence moves
             emit :endseq
             false
@@ -1002,21 +976,96 @@ task Life (lvl, ts, cont, n) {
         dead
     }
 
+    ;; `GameSession::start_sequence`: a sequence (`:player [:sequence, seq]`)
+    ;; makes Tux win; the first `endsequence` or `stoptux` starts the end
+    ;; sequence, and `stoptux` stops Tux in it. As `check_end_conditions`,
+    ;; the life goes from one phase to the next at the start of the next
+    ;; step.
+    val func seq (s) {
+        \{ (it@0 == :sequence) && (it@1 == s) }
+    }
+    val func seqs (a, b) {
+        \{ (it@0 == :sequence) && ((it@1 == a) || (it@1 == b)) }
+    }
+
     ;; a life restarted after a death starts in the step of the death
     if !cont {
         begin(await :step)
     }
-    loop {
-        val dead = update()
-        begin(await :step)
-        ;; `check_end_conditions`: the level is done, after one more step
-        if life.done {
-            update()
-            break :won
+
+    ;; the steps, until Tux dies, or the end sequence starts
+    val start = par :any {
+        val e = await :player -> filter(seqs(SEQ.END, SEQ.STOPTUX))
+        P.set_winning()
+        val w = spawn @objs EndSequenceWalk()
+        end_prepare()
+        end_start()
+        ;; stopped at once, or later in this step
+        val now = (e@1 == SEQ.STOPTUX)
+        val later, st = watching :step {
+            await :player -> filter(seq(SEQ.STOPTUX))
         }
-        if !life.endseq && dead {
-            break :restart
+        begin(if later => await :step => st)
+        [w, now || later]
+    } with {
+        loop on :player -> filter(seq(SEQ.FIREWORKS)) {
+            P.set_winning()
         }
+    } with {
+        loop {
+            val dead = update(false)
+            begin(await :step)
+            until dead
+        }
+        return :restart
+    }
+
+    ;; the end sequence: the sequences only make Tux win; Tux walks out,
+    ;; until the walk is done, and the life is won after one more step
+    val walker, stopped_first = (start@0, start@1)
+    par :any {
+        loop on :player -> filter(seqs(SEQ.END, SEQ.FIREWORKS)) {
+            P.set_winning()
+        }
+    } with {
+        if !stopped_first {
+            val next = par :any {
+                await :player -> filter(seq(SEQ.STOPTUX))
+                ;; the walk done in this step too
+                val done, st = watching :step {
+                    await walker
+                }
+                if done {
+                    begin(await :step)
+                    update(true)
+                    return :won
+                }
+                st
+            } with {
+                await walker
+                begin(await :step)
+                update(false)
+                return :won
+            } with {
+                loop {
+                    update(false)
+                    begin(await :step)
+                }
+            }
+            begin(next)
+        }
+        ;; stopped: only the sequence moves
+        par :any {
+            await walker
+            begin(await :step)
+        } with {
+            loop {
+                update(true)
+                begin(await :step)
+            }
+        }
+        update(true)
+        :won
     }
 }
 
