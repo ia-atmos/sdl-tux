@@ -84,7 +84,7 @@ ab18395).
 
 | Unit | Variable | Class | What removes it |
 |---|---|---|---|
-| `camera.atm` | `last.set` | control | set at the first update: the first one before the loop |
+| `camera.atm` | `last.set` | control | stays: the `static` of `update_scroll_normal`, set at its first call in the program; the camera is a function called from the life, with no task of its own to start before a loop |
 | `object.atm` | `o.entered`, `o.valid` | control | an object that enters at the flush and leaves at its end as a task; with the collision kernel as it is (a list of tables), they stay for now |
 | `object.atm` | `trace.on`, `trace.objs`, `trace.camera` | configuration | stay (options of the run) |
 | `controller.atm` | `hold`, `old` | data | stay (the keys) |
