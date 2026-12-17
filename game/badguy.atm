@@ -271,6 +271,12 @@ func set_state (b, s) {
     emit @me :state [s, t]
 }
 
+;; `Portable::m_grabbed`: whether the player holds it
+func held (b) {
+    val g = P.p.grabbed
+    g && (g.id == b.id)
+}
+
 ;; `Portable::grab`: the badguy goes to `x`, `y` in this step, at that speed
 func grab_move (b, x, y) {
     val mx, my = x - b.o.box.x, y - b.o.box.y
@@ -455,7 +461,7 @@ var func collision (b :Bad, other, bits) {
     if !b.pub.active {
         return O.HIT.ABORT
     }
-    if b.grabbed {
+    if held(b) {
         return O.HIT.FORCE
     }
     val t = b.life.byid@other
@@ -675,7 +681,7 @@ func might_fall (b, height) {
 ;; is gone; off screen and not falling down, it is inactive (gone, if its
 ;; class says so)
 func pre (b) {
-    if out(b) && !b.grabbed {
+    if out(b) && !held(b) {
         run_dead_script(b)
         return :gone
     }
@@ -861,7 +867,7 @@ task BadGuy (life, objs, o, cls, uid) {
         on_ground = false, nx = 0, ny = 0,
         colgroup_active = cls.colgroup || O.COL.MOVING,
         glinting = (o.glinting == true),                    ;; m_is_glinting
-        grabbed = false, in_water = false,
+        in_water = false,
         alpha = 1,
         walk_speed = cls.walk_speed, max_drop = cls.max_drop,
         anim = SP.anim_new(), slope = 0,
@@ -918,7 +924,7 @@ task BadGuy (life, objs, o, cls, uid) {
  vx=vx, vy=vy, set_vx=set_vx, set_vy=set_vy, set_ax=set_ax, set_ay=set_ay,
  gravity=gravity, group=group, colgroup=colgroup, face=face, back=back,
  toward_player=toward_player, set_action=set_action, set_dir=set_dir,
- set_state=set_state, run_dead_script=run_dead_script, grab_move=grab_move,
+ set_state=set_state, held=held, run_dead_script=run_dead_script, grab_move=grab_move,
  kill_squished=kill_squished, on_ground_hit=on_ground_hit,
  bad_active_update=bad_active_update, bad_collision_solid=bad_collision_solid,
  walk_initialize=walk_initialize, turn_around=turn_around, hits_ahead=hits_ahead,

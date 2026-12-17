@@ -23,7 +23,7 @@ var func B.init (b :Bad.Walking.Iceblock) {
 
 ;; whether the player can grab it now (`is_portable`, not grabbed)
 func portable (b) {
-    set b.o.portable = (b.ice == :flat) && !b.grabbed
+    set b.o.portable = (b.ice == :flat) && !B.held(b)
     set b.pub.can_break = (b.ice == :kicked) || (b.ice == :flat)     ;; `can_break`
 }
 
@@ -61,7 +61,7 @@ func state (b, st) {
 
 ;; `MrIceBlock::active_update`
 var func B.active_update (b :Bad.Walking.Iceblock) {
-    if (b.ice == :grabbed) || b.grabbed {
+    if (b.ice == :grabbed) || B.held(b) {
         return nil
     }
     if (b.ice == :flat) && SP.timer_check(b.flat_timer) {
@@ -175,7 +175,6 @@ var func B.collision_player (b :Bad.Walking.Iceblock, bits) {
 
 ;; `MrIceBlock::grab`: held by the player at `x`, `y`
 var func B.grab (b :Bad.Walking.Iceblock, x, y, d) {
-    set b.grabbed = true
     B.grab_move(b, x, y)
     B.set_dir(b, d)
     B.set_action(b, "flat-" ++ B.face(b), -1)
@@ -209,6 +208,5 @@ var func B.ungrab (b :Bad.Walking.Iceblock, d) {
         }
     }
     B.colgroup(b, O.COL.MOVING)
-    set b.grabbed = false
     portable(b)
 }

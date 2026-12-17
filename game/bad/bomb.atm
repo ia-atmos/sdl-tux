@@ -29,7 +29,7 @@ func trigger (b) {
 
 ;; `MrBomb::kill_fall`: it explodes
 var func B.kill_fall (b :Bad.Walking.Bomb) {
-    if b.grabbed {
+    if B.held(b) {
         P.ungrab_object()          ;; `stop_grabbing`
     }
     if b.o.valid {                 ;; `is_valid`: not yet exploded
@@ -54,7 +54,7 @@ var func B.active_update (b :Bad.Walking.Bomb) {
     }
     ifs {
         SP.anim_done(b.anim) => B.kill_fall(b)
-        !b.grabbed           => O.physic_move(b.o)
+        !B.held(b)           => O.physic_move(b.o)
     }
 }
 
@@ -85,7 +85,7 @@ var func B.collision (b :Bad.Walking.Bomb, other, bits) {
             return O.HIT.ABORT
         }
     }
-    if b.grabbed => O.HIT.FORCE => super()
+    if B.held(b) => O.HIT.FORCE => super()
 }
 
 ;; `MrBomb::collision_badguy`
@@ -108,7 +108,6 @@ var func B.collision_squished (b :Bad.Walking.Bomb) {
 
 ;; `MrBomb::grab`
 var func B.grab (b :Bad.Walking.Bomb, x, y, d) {
-    set b.grabbed = true
     val l = b.l
     set b.o.portable = false
     if b.bomb == :ticking {
@@ -139,6 +138,5 @@ var func B.ungrab (b :Bad.Walking.Bomb, d) {
         else       => 0.0
     }
     B.colgroup(b, O.COL.MOVING)
-    set b.grabbed = false
     set b.o.portable = true
 }

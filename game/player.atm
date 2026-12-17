@@ -969,13 +969,13 @@ func handle_input () {
         }
         if free_of_tiles(dest, true, TILE_SOLID) && free_of_statics(dest, g, true, TILE_SOLID) {
             CO.set_pos(g, dest.x, dest.y)
+            set p.grabbed = nil         ;; no longer held, as it lets go
             ungrab(g, ifs {
                 hold(CONTROL.UP)   => :up
                 hold(CONTROL.DOWN) => :down
                 p.swimming || p.water_jump => if math.abs(p.swimming_angle) <= PI_2 => :right => :left
                 else => p.dir
             })
-            set p.grabbed = nil
             set p.released_object = true
         }
     }
@@ -1569,8 +1569,10 @@ func ungrab_object () {
     if !p.grabbed {
         return nil
     }
-    ungrab(p.grabbed, p.dir)
+    ;; no longer held, as the object lets go (`Portable::ungrab`)
+    val g = p.grabbed
     set p.grabbed = nil
+    ungrab(g, p.dir)
 }
 
 ;; `Player::stop_rolling` (L3125)
