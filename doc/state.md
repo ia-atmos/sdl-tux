@@ -30,6 +30,7 @@ the end of an animation), **action** (a change of action),
 | `BadGuy` | `b.turn_timer`, `b.turn_counter` | period | `Dizzy`, a task over the turns in one second (b0f016f) |
 | `BadGuy` | `b.grabbed` | control | `held(b)`, what the player holds (e1abddd) |
 | `Life` (session.atm) | `life.endseq`, `life.running`, `life.stopped`, `life.done`, `walk.stopped` | control | the phases of the life (playing, walking, stopped), each from the start of a step; the walk as a task that ends when done (d13e9dd) |
+| `SSpiky` (bad/spiky.atm) | `b.sleep` (sleeping, waking, walking) | control | `Phases`, a task of the class with a label per phase; walking, its tag becomes `:Bad.Walking.Spiky` |
 | `Player` (player.atm) | `dead` | control | the value of the update (9214998) |
 | `Player` | `second_growup_sound_timer` | period | no sounds (ab18395) |
 | C (tux.h, tux_vars.c) | the time of the steps, the frame pacing | period | in Atmos (`SP.time`, main.atm) (24a770b) |
@@ -54,7 +55,6 @@ the end of an animation), **action** (a change of action),
 | `Iceblock`: `b.ice` (normal, flat, kicked, grabbed, waking), `b.flat_timer`, `b.nokick_timer`, `b.squishcount` | control, period | each state as a task; the timers as `SP.Wait` |
 | `Bomb`: `b.bomb` (normal, ticking) | control | the ticking phase as a task that ends in the explosion |
 | `Stalactite`: `b.st` (hanging, shaking, falling, squished), `b.shake_timer` | control, period | the phases in sequence |
-| `Spiky`: `b.sleep` (sleeping, waking, walking) | control | the phases in sequence |
 | `Jumpy`: `b.ground_set` | control | a first phase until it lands |
 | `Flying`: `b.puff_timer` | period | a branch that awaits `SP.Wait` |
 

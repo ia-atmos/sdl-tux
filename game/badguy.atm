@@ -401,6 +401,14 @@ var func deactivate (b :Bad) {
     nil
 }
 
+;; The phases of a class, as a task that lives with the badguy, each
+;; phase a label (`::sleeping::`); the class tells it of its update by an
+;; event (`:active_update`, from its clause of `active_update`). A class
+;; with no phases has none.
+var task Phases (b :Bad) {
+    await :never
+}
+
 ;; `BadGuy::active_update`
 var func active_update (b :Bad) {
     bad_active_update(b)
@@ -880,6 +888,9 @@ task BadGuy (life, objs, o, cls, uid) {
     init(b)
 
     par :any {
+        await Phases(b)
+        await :never            ;; the last phase lasts
+    } with {
         await Dizzy(b)          ;; before the states, at each update
     } with {
         ;; the states, in sequence; the first update finds it waiting
@@ -930,7 +941,7 @@ task BadGuy (life, objs, o, cls, uid) {
  kill_squished=kill_squished, on_ground_hit=on_ground_hit,
  bad_active_update=bad_active_update, bad_collision_solid=bad_collision_solid,
  walk_initialize=walk_initialize, turn_around=turn_around, hits_ahead=hits_ahead,
- init=init, initialize=initialize, activate=activate, deactivate=deactivate,
+ init=init, initialize=initialize, Phases=Phases, activate=activate, deactivate=deactivate,
  active_update=active_update, kill_fall=kill_fall, collision_solid=collision_solid,
  collision_badguy=collision_badguy, collision_squished=collision_squished,
  collision_player=collision_player, collision=collision, grab=grab, ungrab=ungrab]

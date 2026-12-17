@@ -12,58 +12,54 @@ set B.BADGUYS.spiky = [tag=:Bad.Walking.Spiky, name="spiky",
 set B.BADGUYS.sspiky = [tag=:Bad.Walking.Spiky.Sleeping, name="sspiky",
     sprite="images/creatures/spiky/sleepingspiky.sprite", walk_speed=80, max_drop=600, freezable=true]
 
-;; `SSpiky`: `:sleeping`, `:waking`, then `:walking`
-var func B.init (b :Bad.Walking.Spiky.Sleeping) {
-    set b.sleep = :sleeping
-}
-
 ;; `SSpiky::initialize`
 var func B.initialize (b :Bad.Walking.Spiky.Sleeping) {
-    set b.sleep = :sleeping
     B.set_vx(b, 0)
     B.set_action(b, "sleeping-" ++ B.face(b))
 }
 
-;; `SSpiky::active_update`
+;; in reach of the player: 256 ahead, the height of the spiky
+func in_reach (b) {
+    val pb, bb, left = P.p.o.box, b.o.box, b.dir == :left
+    (R.right(pb) >= (R.right(bb) - (if left => 256 => 0))) &&
+        (pb.x <= (bb.x + (if left => 0 => 256))) &&
+        (R.bottom(pb) >= bb.y) && (pb.y <= R.bottom(bb))
+}
+
+;; `SSpiky::active_update`, by its phases: asleep, until the player comes
+;; in reach; awake, until the animation of waking ends; then it walks, as
+;; a spiky (its tag becomes `:Bad.Walking.Spiky`). The change of phase
+;; goes on in the same update, as the original.
 var func B.active_update (b :Bad.Walking.Spiky.Sleeping) {
-    if b.sleep == :walking {
-        super()
-        return nil
-    }
-    if b.sleep == :sleeping {
-        ;; wakes up when the player comes in reach
-        if P.is_alive() {
-            ;; in reach: 256 ahead, the height of the spiky
-            val pb, bb, left = P.p.o.box, b.o.box, b.dir == :left
-            if (R.right(pb) >= (R.right(bb) - (if left => 256 => 0))) &&
-               (pb.x <= (bb.x + (if left => 0 => 256))) &&
-               (R.bottom(pb) >= bb.y) && (pb.y <= R.bottom(bb))
-            {
-                B.set_action(b, "waking-" ++ B.face(b), 1)
-                set b.sleep = :waking
-            }
-        }
+    val me = b.me
+    emit @me :active_update
+}
+var task B.Phases (b :Bad.Walking.Spiky.Sleeping) {
+    ::sleeping::
+    loop {
+        await :active_update
+        until P.is_alive() && in_reach(b)
         B.bad_active_update(b)
     }
-    if b.sleep == :waking {
-        if SP.anim_done(b.anim) {
-            set b.sleep = :walking
-            B.walk_initialize(b)
-        }
+    B.set_action(b, "waking-" ++ B.face(b), 1)
+    B.bad_active_update(b)
+    ::waking::
+    loop {
+        until SP.anim_done(b.anim)
         B.bad_active_update(b)
+        await :active_update
     }
+    tag(b, :Bad.Walking.Spiky)
+    B.walk_initialize(b)
+    B.bad_active_update(b)
+    ::walking::
 }
 
-;; `SSpiky::collision_solid`: as a `BadGuy`, until it walks
+;; `SSpiky::collision_solid`, `collision_badguy`: as a `BadGuy`, until it
+;; walks
 var func B.collision_solid (b :Bad.Walking.Spiky.Sleeping, bits, nx, ny) {
-    if b.sleep != :walking {
-        B.bad_collision_solid(b, bits, nx, ny)
-    } else {
-        super()
-    }
+    B.bad_collision_solid(b, bits, nx, ny)
 }
-
-;; `SSpiky::collision_badguy`
 var func B.collision_badguy (b :Bad.Walking.Spiky.Sleeping, t, bits) {
-    if b.sleep != :walking => O.HIT.FORCE => super()
+    O.HIT.FORCE
 }
