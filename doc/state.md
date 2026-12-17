@@ -20,6 +20,16 @@ the end of an animation), **action** (a change of action),
 | `Explosion` (badguy.atm) | `st` (:waiting, :exploding, :fading) and its timer `fading` | control, period | the phases in sequence, `SP.Wait` (699f128) |
 | `ScriptTrigger` (session.atm) | `runs` (for `oneshot`) | control | its loop ends at `until o.oneshot` (356ef5e) |
 | `Touch` (session.atm) | the callback `f` | continuation | `await Touched()`, `await Left()` (356ef5e) |
+| `Life` (session.atm) | `first`, `finishing` | control | the first step before the loop, the last one after it (14d639b) |
+| `Session` (session.atm) | `cont` | control | the count of lives (14d639b) |
+| `Block` (session.atm) | `b.bouncing`, `b.dir`, `b.original_y`, `b.breaking` | control | a bounce as a task (`Bouncing`), restarted by `:bounce`; the breaking bounces as a second loop (ea9e0d9) |
+| `BonusBlock`, `Brick` (session.atm) | `pub.empty`, `empty`, `gone` | control | the full and empty phases in sequence; the break as the end of the task (ea9e0d9) |
+| `BadGuy` (badguy.atm) | `b.state` | control | each state as a task that returns the next one; a state asked from outside is an event `:state`, in at the next update; the number only for the trace (c033af9) |
+| `BadGuy` | `b.removed`, `b.initialized` | control | the end of the loop of states; the first waiting state initializes (c033af9) |
+| `BadGuy` | `b.state_timer`, `b.alpha_before` | period | the timer and the alpha given to the squished and fading states (c033af9) |
+| `BadGuy` | `b.turn_timer`, `b.turn_counter` | period | `Dizzy`, a task over the turns in one second (b0f016f) |
+| `BadGuy` | `b.grabbed` | control | `held(b)`, what the player holds (e1abddd) |
+| C (tux.h, tux_vars.c) | the time of the steps, the frame pacing | period | in Atmos (`SP.time`, main.atm) (24a770b) |
 
 ## Left
 
@@ -27,25 +37,16 @@ the end of an animation), **action** (a change of action),
 
 | Variable | Class | What removes it |
 |---|---|---|
-| `Block`: `b.bouncing`, `b.dir`, `b.original_y` | control | a bounce as a task, restarted by an event `:bounce`; what touches the block while it bounces as a branch of that task |
-| `Block`: `b.breaking` | control | a second loop of bounces, entered at the hit that breaks it |
-| `BonusBlock`: `pub.empty`, `hits` | control, data | a loop over its hits, then an empty phase; two opens in one hit (a buttjump and a hit from below) need care |
-| `Brick`: `empty`, `coins`, `gone` | control, data | the same, and the break as the value of the task |
+| `BonusBlock`: `hits`; `Brick`: `coins` | data | stay (the count of contents) |
 | `Riser`: `offset` | data | stays (the height of the riser) |
 | `Life`: `life.endseq`, `life.running`, `life.stopped`, `life.done`, `walk.stopped` | control | the end sequence as a task with phases (walking, stopped, done), the end of the life as the value of `par :any` |
-| `Life`: `first`, `finishing` | control | the first step of a restarted life before the loop; the end as a branch |
-| `Session`: `cont` | control | the first life before the loop |
 | `EndSequenceWalk`: `walk.last_x` | data | stays (where Tux was the step before) |
 
 ### The badguys (badguy.atm, bad/)
 
 | Variable | Class | What removes it |
 |---|---|---|
-| `b.state` (`BadGuy::State`: init, inactive, active, squished, fading, falling) | control | each state as a task that returns the next one; the number stays only for the trace (`o.state`, written, never read) |
-| `b.pub.active`, `b.removed`, `b.initialized` | control | the same: the position in the loop of states |
-| `b.state_timer`, `b.alpha_before` | period | `SP.Wait` in the squished and fading states |
-| `b.turn_timer`, `b.turn_counter` | period | a counter of turns in one second (dizzy): a task that awaits turns |
-| `b.grabbed` | control | a grabbed phase, entered by `:grab` and left by `:ungrab` |
+| `b.pub.active` | data | stays: what the others read (`is_active`); set by the states, one update after the activation, as in the original |
 | `b.on_ground`, `b.in_water`, `b.nx`, `b.ny`, `b.slope`, `b.glinting` | data | stay (what the collisions of this step say; the slope found by `might_fall`) |
 | `Iceblock`: `b.ice` (normal, flat, kicked, grabbed, waking), `b.flat_timer`, `b.nokick_timer`, `b.squishcount` | control, period | each state as a task; the timers as `SP.Wait` |
 | `Bomb`: `b.bomb` (normal, ticking) | control | the ticking phase as a task that ends in the explosion |
