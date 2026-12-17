@@ -29,6 +29,7 @@ the end of an animation), **action** (a change of action),
 | `BadGuy` | `b.state_timer`, `b.alpha_before` | period | the timer and the alpha given to the squished and fading states (c033af9) |
 | `BadGuy` | `b.turn_timer`, `b.turn_counter` | period | `Dizzy`, a task over the turns in one second (b0f016f) |
 | `BadGuy` | `b.grabbed` | control | `held(b)`, what the player holds (e1abddd) |
+| `Life` (session.atm) | `life.endseq`, `life.running`, `life.stopped`, `life.done`, `walk.stopped` | control | the phases of the life (playing, walking, stopped), each from the start of a step; the walk as a task that ends when done (d13e9dd) |
 | `Player` (player.atm) | `dead` | control | the value of the update (9214998) |
 | `Player` | `second_growup_sound_timer` | period | no sounds (ab18395) |
 | C (tux.h, tux_vars.c) | the time of the steps, the frame pacing | period | in Atmos (`SP.time`, main.atm) (24a770b) |
@@ -41,7 +42,6 @@ the end of an animation), **action** (a change of action),
 |---|---|---|
 | `BonusBlock`: `hits`; `Brick`: `coins` | data | stay (the count of contents) |
 | `Riser`: `offset` | data | stays (the height of the riser) |
-| `Life`: `life.endseq`, `life.running`, `life.stopped`, `life.done`, `walk.stopped` | control | the end sequence as a task with phases (walking, stopped, done), the end of the life as the value of `par :any` |
 | `EndSequenceWalk`: `walk.last_x` | data | stays (where Tux was the step before) |
 
 ### The badguys (badguy.atm, bad/)
