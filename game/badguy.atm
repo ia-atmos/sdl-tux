@@ -14,7 +14,7 @@
 ;; As in the original, a badguy is updated at each step (`:update`), and
 ;; it receives the collisions of its object: with the solids (`:solid`),
 ;; with the tiles (`:tile`), and with the other objects (`:hit`), whose
-;; response is `task.resp`. Its states (`BadGuy::State`) are tasks in
+;; response is `pub.resp`. Its states (`BadGuy::State`) are tasks in
 ;; sequence (below, `State`); the number of the state is written only for
 ;; the trace (the lines `E` and `B`, `o.state`), never read.
 ;;
@@ -90,8 +90,8 @@ task Explosion (life, x, y, push_strength) {
     CO.set_pos(o, o.box.x - (R.middle_x(o.box) - o.box.x), o.box.y - (R.middle_y(o.box) - o.box.y))
     val l = O.look_new(sprite, x, y, O.LAYER_OBJECTS + 40)
     O.look_obj(l, o)
-    set task.resp, task.kind = O.HIT.ABORT, :explosion
-    set life.byid@id = task
+    set pub = [resp=O.HIT.ABORT, kind=:explosion]
+    set life.byid@id = pub
     defer {
         set life.byid@id = nil
         O.obj_del(o)
@@ -855,10 +855,9 @@ task BadGuy (life, objs, o, cls, uid) {
     O.look_obj(l, ob)
     set l.hidden = true
     ;; what the others read of it
-    set task.resp, task.kind, task.active = O.HIT.FORCE, :badguy, false
-    set task.freezable, task.can_break = cls.freezable, false
-    set task.cls, task.walks = cls.tag, (cls.tag ?? :Bad.Walking)
-    set life.byid@id = task
+    set pub = [resp=O.HIT.FORCE, kind=:badguy, active=false, freezable=cls.freezable,
+               can_break=false, cls=cls.tag, walks=(cls.tag ?? :Bad.Walking)]
+    set life.byid@id = pub
     defer {
         set life.byid@id = nil
         O.obj_del(ob)
@@ -873,7 +872,7 @@ task BadGuy (life, objs, o, cls, uid) {
     pin b = [
         life = life, objs = objs, cls = cls,
         id = id, o = ob, l = l, sprite = sprite, start_dir = start_dir, start_y = o.y,
-        me = task, dir = if start_dir == :auto => :left => start_dir,
+        me = pub, dir = if start_dir == :auto => :left => start_dir,
         on_ground = false, nx = 0, ny = 0,
         colgroup_active = cls.colgroup || O.COL.MOVING,
         glinting = (o.glinting == true),                    ;; m_is_glinting
@@ -916,7 +915,7 @@ task BadGuy (life, objs, o, cls, uid) {
         }
     } with {
         loop e on :hit {
-            set task.resp = collision(b, e@0, e@1)
+            set pub.resp = collision(b, e@0, e@1)
         }
     } with {
         loop on :kill_fall {

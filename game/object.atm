@@ -146,7 +146,7 @@ pin status = [coins=100, state=[]]
 ;;
 ;;      :hit [other, bits]      the id of the other, the sides as HIT.*
 ;;
-;; The response to a collision is its field `resp` (`task.resp`), which
+;; The response to a collision is its field `resp` (`pub.resp`), which
 ;; the task changes as its behavior changes.
 
 ;; The look of an object: what the view draws of it (game/draw.atm), a
@@ -276,8 +276,8 @@ task HeavyCoin (life, objs, x, y, vx) {
     set o.ph.vx = vx
     val l = look_new(sprite, x, y, LAYER_OBJECTS - 1)
     look_obj(l, o)
-    set task.resp, task.kind = HIT.ABORT, :coin
-    set life.byid@id = task
+    set pub = [resp=HIT.ABORT, kind=:coin]
+    set life.byid@id = pub
     defer {
         set life.byid@id = nil
         obj_del(o)

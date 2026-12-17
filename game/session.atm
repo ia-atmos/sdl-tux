@@ -47,8 +47,8 @@ task Coin (life, objs, x, y) {
     val sprite = "images/objects/coin/coin.sprite"
     val l = O.look_new(sprite, x, y, O.LAYER_OBJECTS - 1)
     O.look_obj(l, ob)
-    set task.resp = O.HIT.ABORT
-    set life.byid@id = task
+    set pub.resp = O.HIT.ABORT
+    set life.byid@id = pub
     defer {
         set life.byid@id = nil
         O.obj_del(ob)
@@ -87,11 +87,11 @@ pin BONUS_HITS = [orange=3, purple=5]
 
 ;; A block (`Block`): an object of the collisions, static, that the player
 ;; hits from below, and that bounces when hit: its id, its object, its look.
-func block_new (life, task_, x, y, h, sprite) {
+func block_new (life, owner, x, y, h, sprite) {
     val o = O.obj_new(x, y, 32, h, O.COL.STATIC, O.KIND.OTHER)
     val l = O.look_new(sprite, x, y, O.LAYER_OBJECTS + 1)
     O.look_obj(l, o)
-    set life.byid@(o.id) = task_
+    set life.byid@(o.id) = owner
     [id=o.id, o=o, l=l]
 }
 
@@ -288,8 +288,8 @@ task GrowUp (life, x, y, left) {
     O.look_obj(l, ob)
     O.look_obj(sh, ob)
     set ob.ph.vx = if left => -100.0 => 100.0
-    set task.resp, task.kind = O.HIT.FORCE, :growup
-    set life.byid@id = task
+    set pub = [resp=O.HIT.FORCE, kind=:growup]
+    set life.byid@id = pub
     defer {
         set life.byid@id = nil
         O.obj_del(ob)
@@ -320,11 +320,11 @@ task GrowUp (life, x, y, left) {
         ;; `GrowUp::collision`
         loop e on :hit {
             if e@0 == O.PLAYER {
-                set task.resp = O.HIT.ABORT
+                set pub.resp = O.HIT.ABORT
                 until P.add_bonus(P.BONUS.GROWUP, true)
                 solid(e@1)          ;; Tux cannot grow now
             } else {
-                set task.resp = O.HIT.FORCE
+                set pub.resp = O.HIT.FORCE
             }
         }
     } with {
@@ -359,19 +359,19 @@ task Flower (life, x, y, bonus) {
 
     val ob = O.obj_new(px, py, 32, 32, O.COL.TOUCHABLE, O.KIND.OTHER)
     val id = ob.id
-    set task.resp, task.kind = O.HIT.ABORT, :flower
-    set life.byid@id = task
+    set pub = [resp=O.HIT.ABORT, kind=:flower]
+    set life.byid@id = pub
     defer {
         set life.byid@id = nil
         O.obj_del(ob)
     }
     loop e on :hit {
         if e@0 == O.PLAYER {
-            set task.resp = O.HIT.ABORT
+            set pub.resp = O.HIT.ABORT
             until P.add_bonus(bonus, true)
-            set task.resp = O.HIT.FORCE
+            set pub.resp = O.HIT.FORCE
         } else {
-            set task.resp = O.HIT.ABORT
+            set pub.resp = O.HIT.ABORT
         }
     }
 }
@@ -387,8 +387,8 @@ pin GROWS = [firegrow=BONUS.FIRE, icegrow=BONUS.ICE, airgrow=BONUS.AIR, earthgro
 ;; (`MovingSprite::on_type_change`). The images of the blocks are all of
 ;; 32x32.
 task BonusBlock (life, objs, scripts, env, x, y, o) {
-    pin b = block_new(life, task, x, y, o.h, o.sprite)
-    set task.resp, task.kind = O.HIT.FORCE, :block
+    pin b = block_new(life, pub, x, y, o.h, o.sprite)
+    set pub = [resp=O.HIT.FORCE, kind=:block]
     defer {
         block_del(life, b)
     }
@@ -482,8 +482,8 @@ func block_break (objs, b, sprite) {
 ;; the player is big (when small, it only bounces). `o` has `breakable`,
 ;; `sprite`, and `h`, as a bonus block.
 task Brick (life, objs, x, y, o) {
-    pin b = block_new(life, task, x, y, o.h, o.sprite)
-    set task.resp, task.kind = O.HIT.FORCE, :block
+    pin b = block_new(life, pub, x, y, o.h, o.sprite)
+    set pub = [resp=O.HIT.FORCE, kind=:block]
     defer {
         block_del(life, b)
     }
@@ -659,8 +659,8 @@ func trigger_new (life, o) {
 task ScriptTrigger (life, scripts, env, o) {
     val ob = trigger_new(life, o)
     val id = ob.id
-    set task.resp = O.HIT.ABORT
-    set life.byid@id = task
+    set pub.resp = O.HIT.ABORT
+    set life.byid@id = pub
     defer {
         set life.byid@id = nil
         O.obj_del(ob)
@@ -687,8 +687,8 @@ task ScriptTrigger (life, scripts, env, o) {
 task SequenceTrigger (life, o) {
     val ob = trigger_new(life, o)
     val id = ob.id
-    set task.resp = O.HIT.ABORT
-    set life.byid@id = task
+    set pub.resp = O.HIT.ABORT
+    set life.byid@id = pub
     defer {
         set life.byid@id = nil
         O.obj_del(ob)
