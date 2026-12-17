@@ -60,13 +60,10 @@ var func B.collision_solid (b :Bad.Bouncing, bits, nx, ny) {
     }
     ifs {
         bit.and(bits, O.HIT.BOTTOM) != 0 => {
-            if b.state == B.BG.ACTIVE {
-                val bounce = -B.vy(b) * 0.8
-                B.set_vy(b, math.min(-450, bounce))
-                B.set_action(b, B.face(b) ++ "-up", 1)
-            } else {
-                B.set_vy(b, 0)
-            }
+            ;; active (`STATE_ACTIVE`), as checked above
+            val bounce = -B.vy(b) * 0.8
+            B.set_vy(b, math.min(-450, bounce))
+            B.set_action(b, B.face(b) ++ "-up", 1)
         }
         bit.and(bits, O.HIT.TOP) != 0 => B.set_vy(b, 0)
         else => nil
@@ -76,7 +73,7 @@ var func B.collision_solid (b :Bad.Bouncing, bits, nx, ny) {
 ;; `BouncingSnowball::collision_badguy`
 var func B.collision_badguy (b :Bad.Bouncing, t, bits) {
     if B.hits_ahead(b, bits) {
-        B.turn_around(b, true)
+        B.turn_around(b)
     } else {
         B.collision_solid(b, bits, 0, 0)
     }

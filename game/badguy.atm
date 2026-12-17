@@ -14,9 +14,9 @@
 ;; As in the original, a badguy is updated at each step (`:update`), and
 ;; it receives the collisions of its object: with the solids (`:solid`),
 ;; with the tiles (`:tile`), and with the other objects (`:hit`), whose
-;; response is `pub.resp`. Its state (`BadGuy::State`) goes to the trace
-;; (the lines `E`), and the lines `B` of the trace are printed by C
-;; (game/tux.h, `tg_bg_trace`).
+;; response is `pub.resp`. Its states (`BadGuy::State`) are tasks in
+;; sequence (below, `State`); the number of the state is written only for
+;; the trace (the lines `E` and `B`, `o.state`), never read.
 ;;
 ;; Its object of the collisions, with its physic, is `b.o`; the trace reads
 ;; there its uid, its class, its state and its direction.
@@ -195,12 +195,11 @@ func gravity (b, enabled) {
 func group (b, g) {
     set b.o.group = g
 }
-;; `set_colgroup_active`: the group when active, and now, if active
+;; `set_colgroup_active`: the group when active, and now (the classes
+;; call it only while active)
 func colgroup (b, g) {
     set b.colgroup_active = g
-    if b.state == BG.ACTIVE {
-        group(b, g)
-    }
+    group(b, g)
 }
 
 ;; The name of the direction, as in the names of the actions (`"left"`),
@@ -235,33 +234,41 @@ func set_dir (b, d) {
     set b.o.left = d == :left
 }
 
-;; `BadGuy::set_state`
-func set_state (b, s) {
-    if b.state != s {
-        val l, last = b.l, b.state
-        O.trace_state(b.o, last, s)
-        set b.state = s
-        match s {
-            BG.SQUISHED => SP.timer_start(b.state_timer, 2)
-            BG.FADING   => SP.timer_start(b.state_timer, 0.2 * b.alpha)
-            BG.ACTIVE   => {
-                group(b, b.colgroup_active)
-                set l.hidden = false
-            }
-            BG.INACTIVE => {
-                if (last == BG.SQUISHED) || (last == BG.FALLING) {
-                    set b.removed = true
-                }
-                group(b, O.COL.DISABLED)
-                set l.hidden = true
-            }
-            BG.FALLING => {
-                group(b, O.COL.DISABLED)
-                set l.vflip = true
-            }
-            else => nil
-        }
+;; `BadGuy::set_state`: the trace, and what the new state changes at once;
+;; it gives the timer of a state that ends in time
+func enter (b, s) {
+    val l = b.l
+    val func started (period) {
+        val t = SP.timer()
+        SP.timer_start(t, period)
+        t
     }
+    O.trace_state(b.o, b.o.state, s)
+    match s {
+        BG.SQUISHED => started(2)
+        BG.FADING   => started(0.2 * b.alpha)
+        BG.ACTIVE   => {
+            group(b, b.colgroup_active)
+            set l.hidden = false
+        }
+        BG.INACTIVE => {
+            group(b, O.COL.DISABLED)
+            set l.hidden = true
+        }
+        BG.FALLING => {
+            group(b, O.COL.DISABLED)
+            set l.vflip = true
+        }
+        else => nil
+    }
+}
+
+;; `set_state` from outside the states (a collision, a kill): the state
+;; comes in at the next update; `:gone`, the badguy leaves then
+func set_state (b, s) {
+    val t = if s == :gone => nil => enter(b, s)
+    val me = b.me
+    emit @me :state [s, t]
 }
 
 ;; `Portable::grab`: the badguy goes to `x`, `y` in this step, at that speed
@@ -333,13 +340,10 @@ func walk_initialize (b) {
     set_ax(b, 0)
 }
 
-;; `WalkingBadguy::turn_around`; with `always`, the action turns in any
-;; state (`BouncingSnowball`)
-func turn_around (b, always) {
+;; `WalkingBadguy::turn_around` (only while active: the action turns)
+func turn_around (b) {
     set_dir(b, back(b.dir))
-    if always || (b.state == BG.INIT) || (b.state == BG.INACTIVE) || (b.state == BG.ACTIVE) {
-        set_action(b, face(b))
-    }
+    set_action(b, face(b))
     set b.o.ph.vx = -b.o.ph.vx
     set b.o.ph.ax = -b.o.ph.ax
     ;; if we get dizzy, we fall off the screen
@@ -653,84 +657,155 @@ func might_fall (b, height) {
     false
 }
 
-;; `BadGuy::update`
-func update (b) {
+;; ---------------------------------------------------------------------
+;; The states of a badguy (`BadGuy::State`), as tasks in sequence: each
+;; one runs its part of `BadGuy::update` at each update, and returns the
+;; next state. A state asked from outside (`set_state`, at a collision)
+;; comes in at the next update, as in the original, where `m_state`
+;; changes at once and the next update runs the part of the new state.
+
+;; `BadGuy::update`, before the part of the state: out of the sector, it
+;; is gone; off screen and not falling down, it is inactive (gone, if its
+;; class says so)
+func pre (b) {
     if out(b) && !b.grabbed {
         run_dead_script(b)
-        set b.removed = true
-        return nil
+        return :gone
     }
-    ;; deactivate, if off screen and not falling down
     if b.pub.active && offscreen(b) && (vy(b) <= 0) {
-        deactivate(b)
-        set_state(b, BG.INACTIVE)
+        val gone = deactivate(b)
+        enter(b, BG.INACTIVE)
+        set b.in_water = water(b, b.in_water)
+        return gone || BG.INACTIVE
     }
     set b.in_water = water(b, b.in_water)
-    match b.state {
-        BG.ACTIVE => {
-            set b.pub.active = true
-            ;; a glinting badguy sparkles
-            if b.glinting && (O.rand_i(0, 8) == 0) {
-                val objs = b.objs
-                val px = O.rand_f(b.o.box.x, R.right(b.o.box))
-                val py = O.rand_f(b.o.box.y, R.bottom(b.o.box))
-                spawn @objs O.SpriteParticle("images/particles/glint.sprite", "default", px, py, 0, 0, 0, 0, O.LAYER_OBJECTS + 6)
-            }
-            active_update(b)
-        }
-        BG.INIT => {
-            set b.pub.active = false
-            set b.in_water = in_water(b)
-            try_activate(b)
-        }
-        BG.INACTIVE => {
-            set b.pub.active = false
-            set b.in_water = in_water(b)
-            try_activate(b)
-        }
-        BG.SQUISHED => {
-            set b.pub.active = false
-            if SP.timer_check(b.state_timer) {
-                if b.alpha > 0 {
-                    set b.alpha_before = b.alpha
-                    set_state(b, BG.FADING)
-                } else {
-                    set b.removed = true
-                }
-            } else {
-                O.physic_move(b.o)
-            }
-        }
-        BG.FADING => {
-            if SP.timer_check(b.state_timer) {
-                set b.removed = true
-            } else {
-                set b.alpha = b.alpha_before * (1.0 - SP.timer_progress(b.state_timer))
-                val l, a = b.l, b.alpha
-                set l.alpha = a
-            }
-        }
-        BG.FALLING => {
-            set b.pub.active = false
-            O.physic_move(b.o)
-        }
-    }
-    set b.on_ground = false
+    nil
 }
 
-;; `BadGuy::try_activate`
-func try_activate (b) {
-    if P.is_alive() && !offscreen(b) {
-        set_state(b, BG.ACTIVE)
-        if !b.initialized {
-            if b.start_dir == :auto {
-                set_dir(b, if P.p.o.box.x > R.right(b.o.box) => :right => :left)
+;; A state: its part, `body(b)`, at each update (the first one at once,
+;; with `now`), until it gives the next state (and its timer), which runs
+;; from the next update on, or until one is asked, or comes from `pre`,
+;; which runs at once (the last one asked in a step comes in at the next
+;; update).
+task State (b, body, now) {
+    par :any {
+        var e = await :state
+        watching :update {
+            loop x on :state {
+                set e = x
             }
-            initialize(b)
-            set b.initialized = true
         }
-        activate(b)
+        if e@0 == :gone {
+            return [:gone]
+        }
+        val p = pre(b)
+        if p {
+            return [p, nil, true]
+        }
+        return [e@0, e@1, true]
+    } with {
+        if !now {
+            await :update
+            val p = pre(b)
+            if p {
+                return [p, nil, true]
+            }
+        }
+        loop {
+            val n, t = body(b)
+            set b.on_ground = false
+            if n {
+                return [n, t, false]
+            }
+            await :update
+            val p = pre(b)
+            if p {
+                return [p, nil, true]
+            }
+        }
     }
+}
+
+;; A state in which the sprite advances, when it is drawn, after the step
+task Shown (b, body, now) {
+    par :any {
+        await State(b, body, now)
+    } with {
+        loop on :stepped {
+            SP.anim_update(b.anim)
+        }
+    }
+}
+
+;; `STATE_INIT` and `STATE_INACTIVE`: until near the player, alive
+;; (`try_activate`); `first`, at the first activation, it initializes
+func waiting (first) {
+    \(b) {
+        set b.pub.active = false
+        set b.in_water = in_water(b)
+        if P.is_alive() && !offscreen(b) {
+            enter(b, BG.ACTIVE)
+            if first {
+                if b.start_dir == :auto {
+                    set_dir(b, if P.p.o.box.x > R.right(b.o.box) => :right => :left)
+                }
+                initialize(b)
+            }
+            activate(b)
+            BG.ACTIVE
+        }
+    }
+}
+
+;; `STATE_ACTIVE`: active from its first update on
+func active (b) {
+    set b.pub.active = true
+    ;; a glinting badguy sparkles
+    if b.glinting && (O.rand_i(0, 8) == 0) {
+        val objs = b.objs
+        val px = O.rand_f(b.o.box.x, R.right(b.o.box))
+        val py = O.rand_f(b.o.box.y, R.bottom(b.o.box))
+        spawn @objs O.SpriteParticle("images/particles/glint.sprite", "default", px, py, 0, 0, 0, 0, O.LAYER_OBJECTS + 6)
+    }
+    active_update(b)
+    nil
+}
+
+;; `STATE_SQUISHED`: it lies for its time, then fades, or is gone
+func squished (timer) {
+    \(b) {
+        set b.pub.active = false
+        if SP.timer_check(timer) {
+            if b.alpha > 0 {
+                return (BG.FADING, enter(b, BG.FADING))
+            }
+            :gone
+        } else {
+            O.physic_move(b.o)
+            nil
+        }
+    }
+}
+
+;; `STATE_FADING`: it fades for its time, from its alpha, then it is gone
+func fading (alpha, timer) {
+    \(b) {
+        if SP.timer_check(timer) {
+            :gone
+        } else {
+            set b.alpha = alpha * (1.0 - SP.timer_progress(timer))
+            val l, a = b.l, b.alpha
+            set l.alpha = a
+            nil
+        }
+    }
+}
+
+;; `STATE_FALLING`: down, until out of the sector
+func falling (b) {
+    set b.pub.active = false
+    O.physic_move(b.o)
+    nil
 }
 
 ;; `BadGuy::collision_tile`
@@ -775,13 +850,12 @@ task BadGuy (life, objs, o, cls, uid) {
     pin b = [
         life = life, objs = objs, cls = cls, pub = pub,
         id = id, o = ob, l = l, sprite = sprite, start_dir = start_dir, start_y = o.y,
-        state = BG.INIT, dir = if start_dir == :auto => :left => start_dir,
-        initialized = false, on_ground = false, nx = 0, ny = 0,
+        me = task, dir = if start_dir == :auto => :left => start_dir,
+        on_ground = false, nx = 0, ny = 0,
         colgroup_active = cls.colgroup || O.COL.MOVING,
         glinting = (o.glinting == true),                    ;; m_is_glinting
-        grabbed = false, in_water = false, removed = false,
-        state_timer = SP.timer(), turn_timer = SP.timer(), turn_counter = 0,
-        alpha = 1, alpha_before = 1,
+        grabbed = false, in_water = false,
+        turn_timer = SP.timer(), turn_counter = 0, alpha = 1,
         walk_speed = cls.walk_speed, max_drop = cls.max_drop,
         anim = SP.anim_new(), slope = 0,
     ]
@@ -791,16 +865,18 @@ task BadGuy (life, objs, o, cls, uid) {
     init(b)
 
     par :any {
+        ;; the states, in sequence; the first update finds it waiting
+        var n = await State(b, waiting(true), false)
         loop {
-            await :update
-            until b.removed         ;; gone in a collision (a bomb exploded)
-            update(b)
-            until b.removed
-        }
-    } with {
-        ;; the sprite advances when it is drawn, after the step
-        loop on :stepped -> filter \{ ((b.state != BG.INIT) && (b.state != BG.INACTIVE)) } {
-            SP.anim_update(b.anim)
+            val s, t, now = (n@0, n@1, n@2)
+            until s == :gone
+            set n = match s {
+                BG.ACTIVE   => await Shown(b, active, now)
+                BG.INACTIVE => await State(b, waiting(false), now)
+                BG.SQUISHED => await Shown(b, squished(t), now)
+                BG.FADING   => await Shown(b, fading(b.alpha, t), now)
+                BG.FALLING  => await Shown(b, falling, now)
+            }
         }
     } with {
         loop e on :solid {

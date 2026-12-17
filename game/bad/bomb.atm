@@ -32,8 +32,8 @@ var func B.kill_fall (b :Bad.Walking.Bomb) {
     if b.grabbed {
         P.ungrab_object()          ;; `stop_grabbing`
     }
-    if !b.removed {
-        set b.removed = true
+    if b.o.valid {                 ;; `is_valid`: not yet exploded
+        B.set_state(b, :gone)
         val objs = b.objs
         O.obj_del(b.o)
         O.look_del(b.l)

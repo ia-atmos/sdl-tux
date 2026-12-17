@@ -78,9 +78,7 @@ func squish (b) {
 
 ;; `Stalactite::deactivate`: one that is not hanging is gone
 var func B.deactivate (b :Bad.Stalactite) {
-    if b.st != :hanging {
-        set b.removed = true
-    }
+    if b.st != :hanging => :gone => nil
 }
 
 ;; it does not fall as a badguy
