@@ -49,14 +49,15 @@ They are how the language is; each cost a build or a run to find.
    ```
 
 2. **A task gives one value.** `val a, b = await T()`, where `T` does
-   `return (1, 2)`, gives `1` and the task itself, not `2`. The port
-   returns a table (`return [n, t, now]`).
+   `return (1, 2)`, gave `1` and the task itself, not `2`; since lang
+   a18129be (the new events) it gives `1` and nil. The port returns a
+   table (`return [n, t, now]`).
 
    ```
    task T () { return (1, 2, 3) }
    do {
        val x, y, z = await T()
-       print(x, y, z)          ;; 1   xtask: 0x...   nil
+       print(x, y, z)          ;; 1   nil   nil
    }
    ```
 

@@ -47,7 +47,7 @@ task Coin (life, objs, x, y) {
     val sprite = "images/objects/coin/coin.sprite"
     val l = O.look_new(sprite, x, y, O.LAYER_OBJECTS - 1)
     O.look_obj(l, ob)
-    set pub = [resp=O.HIT.ABORT]
+    set task.resp = O.HIT.ABORT
     set life.byid@id = task
     defer {
         set life.byid@id = nil
@@ -226,7 +226,7 @@ func block_other (life, b, other, bits) {
     if bit.and(bits, O.HIT.SIDES) != 0 {
         val t = life.byid@other
         if t && (R.bottom(O.obj_of(other).box) < (b.o.box.y + CO.SHIFT_DELTA)) {
-            match t.pub.kind {
+            match t.kind {
                 :badguy => emit @t :kill_fall                       ;; badguys get killed
                 :growup => set O.obj_of(other).ph.vy = -300.0       ;; `GrowUp::do_jump`
                 else    => nil
@@ -239,7 +239,7 @@ func block_other (life, b, other, bits) {
 ;; block from a side (`BonusBlock::collision`, `Brick::collision`).
 func block_broken_by (life, b, other, bits) {
     val t = life.byid@other
-    t && (t.pub.kind == :badguy) && t.pub.can_break && (bit.and(bits, O.HIT.SIDES) != 0) &&
+    t && (t.kind == :badguy) && t.can_break && (bit.and(bits, O.HIT.SIDES) != 0) &&
         (R.bottom(O.obj_of(other).box) > (b.o.box.y + CO.SHIFT_DELTA))
 }
 
@@ -288,7 +288,7 @@ task GrowUp (life, x, y, left) {
     O.look_obj(l, ob)
     O.look_obj(sh, ob)
     set ob.ph.vx = if left => -100.0 => 100.0
-    set pub = [resp=O.HIT.FORCE, kind=:growup]
+    set task.resp, task.kind = O.HIT.FORCE, :growup
     set life.byid@id = task
     defer {
         set life.byid@id = nil
@@ -320,11 +320,11 @@ task GrowUp (life, x, y, left) {
         ;; `GrowUp::collision`
         loop e on :hit {
             if e@0 == O.PLAYER {
-                set pub.resp = O.HIT.ABORT
+                set task.resp = O.HIT.ABORT
                 until P.add_bonus(P.BONUS.GROWUP, true)
                 solid(e@1)          ;; Tux cannot grow now
             } else {
-                set pub.resp = O.HIT.FORCE
+                set task.resp = O.HIT.FORCE
             }
         }
     } with {
@@ -359,7 +359,7 @@ task Flower (life, x, y, bonus) {
 
     val ob = O.obj_new(px, py, 32, 32, O.COL.TOUCHABLE, O.KIND.OTHER)
     val id = ob.id
-    set pub = [resp=O.HIT.ABORT, kind=:flower]
+    set task.resp, task.kind = O.HIT.ABORT, :flower
     set life.byid@id = task
     defer {
         set life.byid@id = nil
@@ -367,11 +367,11 @@ task Flower (life, x, y, bonus) {
     }
     loop e on :hit {
         if e@0 == O.PLAYER {
-            set pub.resp = O.HIT.ABORT
+            set task.resp = O.HIT.ABORT
             until P.add_bonus(bonus, true)
-            set pub.resp = O.HIT.FORCE
+            set task.resp = O.HIT.FORCE
         } else {
-            set pub.resp = O.HIT.ABORT
+            set task.resp = O.HIT.ABORT
         }
     }
 }
@@ -388,7 +388,7 @@ pin GROWS = [firegrow=BONUS.FIRE, icegrow=BONUS.ICE, airgrow=BONUS.AIR, earthgro
 ;; 32x32.
 task BonusBlock (life, objs, scripts, env, x, y, o) {
     pin b = block_new(life, task, x, y, o.h, o.sprite)
-    set pub = [resp=O.HIT.FORCE, kind=:block]
+    set task.resp, task.kind = O.HIT.FORCE, :block
     defer {
         block_del(life, b)
     }
@@ -483,7 +483,7 @@ func block_break (objs, b, sprite) {
 ;; `sprite`, and `h`, as a bonus block.
 task Brick (life, objs, x, y, o) {
     pin b = block_new(life, task, x, y, o.h, o.sprite)
-    set pub = [resp=O.HIT.FORCE, kind=:block]
+    set task.resp, task.kind = O.HIT.FORCE, :block
     defer {
         block_del(life, b)
     }
@@ -659,7 +659,7 @@ func trigger_new (life, o) {
 task ScriptTrigger (life, scripts, env, o) {
     val ob = trigger_new(life, o)
     val id = ob.id
-    set pub = [resp=O.HIT.ABORT]
+    set task.resp = O.HIT.ABORT
     set life.byid@id = task
     defer {
         set life.byid@id = nil
@@ -687,7 +687,7 @@ task ScriptTrigger (life, scripts, env, o) {
 task SequenceTrigger (life, o) {
     val ob = trigger_new(life, o)
     val id = ob.id
-    set pub = [resp=O.HIT.ABORT]
+    set task.resp = O.HIT.ABORT
     set life.byid@id = task
     defer {
         set life.byid@id = nil
@@ -808,7 +808,7 @@ task Life (lvl, ts, cont, n) {
         val t = life.byid@(self.id)
         if t {
             emit @t :hit [other.id, O.hit_bits(h)]
-            t.pub.resp
+            t.resp
         } else {
             O.HIT.ABORT
         }

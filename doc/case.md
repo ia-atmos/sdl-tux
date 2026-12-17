@@ -312,7 +312,7 @@ task State (b, body, now) {
 
 func squished (timer) {
     \(b) {
-        set b.pub.active = false
+        set b.me.active = false
         if SP.timer_check(timer) {
             if b.alpha > 0 {
                 return (BG.FADING, enter(b, BG.FADING))

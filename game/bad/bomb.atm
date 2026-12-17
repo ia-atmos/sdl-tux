@@ -78,7 +78,7 @@ var func B.collision_solid (b :Bad.Walking.Bomb, bits, nx, ny) {
 var func B.collision (b :Bad.Walking.Bomb, other, bits) {
     if b.bomb == :ticking {
         val t = b.life.byid@other
-        if (other == O.PLAYER) || (t && (t.pub.kind == :badguy)) {
+        if (other == O.PLAYER) || (t && (t.kind == :badguy)) {
             if (B.vx(b) != 0) || (B.vy(b) != 0) {
                 B.kill_fall(b)
             }

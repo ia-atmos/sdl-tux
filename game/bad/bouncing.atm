@@ -52,7 +52,7 @@ var func B.active_update (b :Bad.Bouncing) {
 
 ;; `BouncingSnowball::collision_solid`
 var func B.collision_solid (b :Bad.Bouncing, bits, nx, ny) {
-    if !b.pub.active {
+    if !b.me.active {
         B.set_vx(b, 0)
         B.set_vy(b, 0)
         B.on_ground_hit(b, bits, nx, ny)

@@ -48,7 +48,7 @@ the end of an animation), **action** (a change of action),
 
 | Variable | Class | What removes it |
 |---|---|---|
-| `b.pub.active` | data | stays: what the others read (`is_active`); set by the states, one update after the activation, as in the original |
+| `task.active` (`b.me.active`) | data | stays: what the others read (`is_active`); set by the states, one update after the activation, as in the original |
 | `b.on_ground`, `b.in_water`, `b.nx`, `b.ny`, `b.slope`, `b.glinting` | data | stay (what the collisions of this step say; the slope found by `might_fall`) |
 | (all the classes below) | | | wait for the events of labels in lang (`await t::lbl`); then the phases as labels of a task of the class (the author, 2026-12-17) |
 | `Iceblock`: `b.ice` (normal, flat, kicked, grabbed, waking), `b.flat_timer`, `b.nokick_timer`, `b.squishcount` | control, period | each state as a task; the timers as `SP.Wait` |

@@ -24,7 +24,7 @@ var func B.init (b :Bad.Walking.Iceblock) {
 ;; whether the player can grab it now (`is_portable`, not grabbed)
 func portable (b) {
     set b.o.portable = (b.ice == :flat) && !B.held(b)
-    set b.pub.can_break = (b.ice == :kicked) || (b.ice == :flat)     ;; `can_break`
+    set b.me.can_break = (b.ice == :kicked) || (b.ice == :flat)     ;; `can_break`
 }
 
 ;; `MrIceBlock::set_state`
@@ -156,7 +156,7 @@ var func B.collision_squished (b :Bad.Walking.Iceblock) {
 
 ;; `MrIceBlock::collision_player`: flat, kicked from a side
 var func B.collision_player (b :Bad.Walking.Iceblock, bits) {
-    if ((b.ice == :waking) || (b.ice == :flat)) && b.pub.active {
+    if ((b.ice == :waking) || (b.ice == :flat)) && b.me.active {
         if bit.and(bits, O.HIT.LEFT) != 0 {
             B.set_dir(b, :right)
             P.kick()

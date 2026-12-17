@@ -8,7 +8,7 @@
 #   tools/deps.sh
 set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-LANG_COMMIT=f9757116
+LANG_COMMIT=83be8529
 ENV_COMMIT=e2fb8b6
 
 fetch () {   # dir repository commit

@@ -97,10 +97,10 @@ var func B.collision_solid (b :Bad.Stalactite, bits, nx, ny) {
 var func B.collision_badguy (b :Bad.Stalactite, t, bits) {
     ifs {
         b.st == :squished => O.HIT.ABORT
-        t.pub.cls ?? :Bad.Stalactite => O.HIT.FORCE
+        t.cls ?? :Bad.Stalactite => O.HIT.FORCE
         b.st != :falling => O.HIT.FORCE
         else => {
-            if t.pub.freezable {
+            if t.freezable {
                 `fprintf(stderr, "stalactite: freeze not done\n");`
             } else {
                 emit @t :kill_fall

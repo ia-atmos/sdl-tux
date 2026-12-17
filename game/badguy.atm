@@ -14,7 +14,7 @@
 ;; As in the original, a badguy is updated at each step (`:update`), and
 ;; it receives the collisions of its object: with the solids (`:solid`),
 ;; with the tiles (`:tile`), and with the other objects (`:hit`), whose
-;; response is `pub.resp`. Its states (`BadGuy::State`) are tasks in
+;; response is `task.resp`. Its states (`BadGuy::State`) are tasks in
 ;; sequence (below, `State`); the number of the state is written only for
 ;; the trace (the lines `E` and `B`, `o.state`), never read.
 ;;
@@ -90,7 +90,7 @@ task Explosion (life, x, y, push_strength) {
     CO.set_pos(o, o.box.x - (R.middle_x(o.box) - o.box.x), o.box.y - (R.middle_y(o.box) - o.box.y))
     val l = O.look_new(sprite, x, y, O.LAYER_OBJECTS + 40)
     O.look_obj(l, o)
-    set pub = [resp=O.HIT.ABORT, kind=:explosion]
+    set task.resp, task.kind = O.HIT.ABORT, :explosion
     set life.byid@id = task
     defer {
         set life.byid@id = nil
@@ -118,10 +118,10 @@ task Explosion (life, x, y, push_strength) {
                 } else {
                     val t = life.byid@(n.o.id)
                     if t {
-                        match t.pub.kind {
+                        match t.kind {
                             :badguy => {
                                 ;; a walking badguy, active, gets the speed
-                                if t.pub.walks && t.pub.active {
+                                if t.walks && t.active {
                                     set n.o.ph.vx = n.o.ph.vx + n.ax
                                     set n.o.ph.vy = n.o.ph.vy + n.ay
                                 }
@@ -152,7 +152,7 @@ task Explosion (life, x, y, push_strength) {
                     }
                 } else {
                     val t = life.byid@(e@0)
-                    if t && (t.pub.kind == :badguy) {
+                    if t && (t.kind == :badguy) {
                         emit @t :kill_fall
                     }
                 }
@@ -288,8 +288,8 @@ func grab_move (b, x, y) {
 ;; `BadGuy::run_dead_script` (no dead scripts yet): a glinting badguy
 ;; leaves a coin
 func run_dead_script (b) {
-    if b.pub.active {
-        set b.pub.active = false
+    if b.me.active {
+        set b.me.active = false
         if b.glinting {
             val objs = b.objs
             val cx = R.middle_x(b.o.box) - 16.0
@@ -303,7 +303,7 @@ func run_dead_script (b) {
 
 ;; `BadGuy::kill_squished`, by the player
 func kill_squished (b) {
-    if b.pub.active {
+    if b.me.active {
         gravity(b, true)
         set_vx(b, 0)
         set_vy(b, 0)
@@ -408,7 +408,7 @@ var func active_update (b :Bad) {
 
 ;; `BadGuy::kill_fall`
 var func kill_fall (b :Bad) {
-    if b.pub.active {
+    if b.me.active {
         set_vy(b, 0)
         set_ay(b, 0)
         gravity(b, true)
@@ -445,7 +445,7 @@ var func collision_player (b :Bad, bits) {
     ;; go twice, as the original: by itself, and by `stop_grabbing`)
     val g = P.p.grabbed
     val tg = g && b.life.byid@(g.id)
-    if tg && (tg.pub.kind == :badguy) {
+    if tg && (tg.kind == :badguy) {
         emit @tg :ungrab [P.p.dir]
         P.ungrab_object()          ;; `stop_grabbing`
         emit @tg :kill_fall
@@ -458,15 +458,15 @@ var func collision_player (b :Bad, bits) {
 
 ;; `BadGuy::collision`: the response to a hit by another object
 var func collision (b :Bad, other, bits) {
-    if !b.pub.active {
+    if !b.me.active {
         return O.HIT.ABORT
     }
     if held(b) {
         return O.HIT.FORCE
     }
     val t = b.life.byid@other
-    if t && (t.pub.kind == :badguy) {
-        if t.pub.active && (O.obj_of(other).group == O.COL.MOVING) {
+    if t && (t.kind == :badguy) {
+        if t.active && (O.obj_of(other).group == O.COL.MOVING) {
             return collision_badguy(b, t, bits)
         }
     }
@@ -541,7 +541,7 @@ var func active_update (b :Bad.Walking) {
 
 var func collision_solid (b :Bad.Walking, bits, nx, ny) {
     on_ground_hit(b, bits, nx, ny)
-    if !b.pub.active {
+    if !b.me.active {
         super()
     } else {
         if (bit.and(bits, O.HIT.TOP) != 0) && (vy(b) < 0) {
@@ -685,7 +685,7 @@ func pre (b) {
         run_dead_script(b)
         return :gone
     }
-    if b.pub.active && offscreen(b) && (vy(b) <= 0) {
+    if b.me.active && offscreen(b) && (vy(b) <= 0) {
         val gone = deactivate(b)
         enter(b, BG.INACTIVE)
         set b.in_water = water(b, b.in_water)
@@ -754,7 +754,7 @@ task Shown (b, body, now) {
 ;; (`try_activate`); `first`, at the first activation, it initializes
 func waiting (first) {
     \(b) {
-        set b.pub.active = false
+        set b.me.active = false
         set b.in_water = in_water(b)
         if P.is_alive() && !offscreen(b) {
             enter(b, BG.ACTIVE)
@@ -772,7 +772,7 @@ func waiting (first) {
 
 ;; `STATE_ACTIVE`: active from its first update on
 func active (b) {
-    set b.pub.active = true
+    set b.me.active = true
     ;; a glinting badguy sparkles
     if b.glinting && (O.rand_i(0, 8) == 0) {
         val objs = b.objs
@@ -787,7 +787,7 @@ func active (b) {
 ;; `STATE_SQUISHED`: it lies for its time, then fades, or is gone
 func squished (timer) {
     \(b) {
-        set b.pub.active = false
+        set b.me.active = false
         if SP.timer_check(timer) {
             if b.alpha > 0 {
                 return (BG.FADING, enter(b, BG.FADING))
@@ -816,14 +816,14 @@ func fading (alpha, timer) {
 
 ;; `STATE_FALLING`: down, until out of the sector
 func falling (b) {
-    set b.pub.active = false
+    set b.me.active = false
     O.physic_move(b.o)
     nil
 }
 
 ;; `BadGuy::collision_tile`
 func collision_tile (b, attrs) {
-    if b.pub.active {
+    if b.me.active {
         if (bit.and(attrs, TILE.WATER) != 0) && (bit.and(attrs, TILE.HURTS) == 0) && !b.in_water {
             set b.in_water = true
         }
@@ -846,8 +846,10 @@ task BadGuy (life, objs, o, cls, uid) {
     val l = O.look_new(sprite, o.x, o.y, cls.layer || O.LAYER_OBJECTS)
     O.look_obj(l, ob)
     set l.hidden = true
-    set pub = [resp=O.HIT.FORCE, kind=:badguy, active=false, freezable=cls.freezable,
-               can_break=false, cls=cls.tag, walks=(cls.tag ?? :Bad.Walking)]
+    ;; what the others read of it
+    set task.resp, task.kind, task.active = O.HIT.FORCE, :badguy, false
+    set task.freezable, task.can_break = cls.freezable, false
+    set task.cls, task.walks = cls.tag, (cls.tag ?? :Bad.Walking)
     set life.byid@id = task
     defer {
         set life.byid@id = nil
@@ -861,7 +863,7 @@ task BadGuy (life, objs, o, cls, uid) {
         else   => :auto
     }
     pin b = [
-        life = life, objs = objs, cls = cls, pub = pub,
+        life = life, objs = objs, cls = cls,
         id = id, o = ob, l = l, sprite = sprite, start_dir = start_dir, start_y = o.y,
         me = task, dir = if start_dir == :auto => :left => start_dir,
         on_ground = false, nx = 0, ny = 0,
@@ -903,7 +905,7 @@ task BadGuy (life, objs, o, cls, uid) {
         }
     } with {
         loop e on :hit {
-            set pub.resp = collision(b, e@0, e@1)
+            set task.resp = collision(b, e@0, e@1)
         }
     } with {
         loop on :kill_fall {
