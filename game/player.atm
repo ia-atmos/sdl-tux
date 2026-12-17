@@ -291,7 +291,7 @@ func init (bonus) {
     set p.post_damage_safety_timer, p.temp_safety_timer = SP.timer(), SP.timer()
     set p.is_intentionally_safe = false
     set p.kick_timer, p.buttjump_timer, p.dying_timer = SP.timer(), SP.timer(), SP.timer()
-    set p.second_growup_sound_timer, p.growing, p.backflip_timer = SP.timer(), false, SP.timer()
+    set p.growing, p.backflip_timer = false, SP.timer()
     set p.visible, p.grabbed, p.released_object = true, nil, false
     set p.swimming_angle, p.swimming_accel_modifier, p.water_jump = 0.0, 100.0, false
     set p.bubble_timer = SP.timer()
@@ -1134,11 +1134,8 @@ func set_bonus (bonus, animate) {
             set p.does_buttjump = false
         }
     }
-    if bonus > BONUS.GROWUP {
-        if !SP.timer_started(p.second_growup_sound_timer) && (bonus != p.bonus) {
-            SP.timer_start(p.second_growup_sound_timer, 0.5)
-        }
-    }
+    ;; (no sounds: the second sound of a grow up, 0.5 s later, would be a
+    ;; task that awaits `SP.Wait(0.5)`, not `m_second_growup_sound_timer`)
     set p.bonus = bonus
     true
 }
@@ -1793,10 +1790,6 @@ func update (dt) {
                 do_standup(false)
             }
         }
-    }
-
-    if SP.timer_check(p.second_growup_sound_timer) {
-        set p.second_growup_sound_timer.period = 0
     }
 
     if p.boost != 0.0 {
