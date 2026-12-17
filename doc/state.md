@@ -29,6 +29,8 @@ the end of an animation), **action** (a change of action),
 | `BadGuy` | `b.state_timer`, `b.alpha_before` | period | the timer and the alpha given to the squished and fading states (c033af9) |
 | `BadGuy` | `b.turn_timer`, `b.turn_counter` | period | `Dizzy`, a task over the turns in one second (b0f016f) |
 | `BadGuy` | `b.grabbed` | control | `held(b)`, what the player holds (e1abddd) |
+| `Player` (player.atm) | `dead` | control | the value of the update (9214998) |
+| `Player` | `second_growup_sound_timer` | period | no sounds (ab18395) |
 | C (tux.h, tux_vars.c) | the time of the steps, the frame pacing | period | in Atmos (`SP.time`, main.atm) (24a770b) |
 
 ## Left
@@ -59,14 +61,23 @@ the end of an animation), **action** (a change of action),
 ### The player (player.atm, tuxdraw.atm)
 
 `player.atm` is the translation of `Player`, operation by operation:
-its state is the table `p`, as the fields of the original. Its update
-reads them in one function, as the original does.
+its state is the table `p`, as the fields of the original. It stays so
+(the author, 2026-12-17, "1"): its modes change in the middle of an
+update, and the original runs the rest of that update in the new mode
+(`check_bounds` kills Tux at the start of the update; the rest skips the
+input, the slope and the backflip, and lets go of what he holds); and
+the badguys, the camera and the drawing ask for the mode at once
+(`is_alive`, `p.dying`). Modes as tasks would either change the trace
+at each change of mode or cut the update at each point where the mode
+can change. What goes is what can go without that: `p.dead` (the value
+of the update, 9214998), `second_growup_sound_timer` (no sounds,
+ab18395).
 
-| Variables | Class | What removes them |
+| Variables | Class | Stay because |
 |---|---|---|
-| `duck`, `crawl`, `jumping`, `can_jump`, `fall_mode`, `on_ground_flag`, `backflipping`, `backflip_direction`, `sliding`, `slidejumping`, `is_slidejump_falling`, `was_crawling_before_slide`, `swimming`, `swimboosting`, `water_jump`, `stone`, `growing`, `dying`, `dead`, `winning`, `deactivated`, `ghost_mode`, `climbing`, `wants_buttjump`, `does_buttjump`, `buttjump_stomp`, `jump_early_apex`, `released_object`, `velocity_override`, `on_left_wall`, `on_right_wall`, `in_walljump_tile`, `can_walljump`, `on_ice`, `ice_this_frame`, `no_water`, `is_intentionally_safe`, `peeking_x`, `peeking_y` | control | the player as a task, its modes (walking, ducking, sliding, swimming, rolling as a stone, climbing, dying) as tasks that return the next one; asked to the author (scope) |
-| `jump_button_timer`, `coyote_timer`, `invincible_timer`, `skidding_timer`, `post_damage_safety_timer`, `temp_safety_timer`, `kick_timer`, `buttjump_timer`, `dying_timer`, `second_growup_sound_timer`, `backflip_timer`, `bubble_timer`, `unduck_hurt_timer`, `idle_timer`, `sliding_rotation_timer` | period | branches that await `SP.Wait`, inside the mode that uses them |
-| `reset_action`, `should_fancy_idle`, `fancy_idle_active`, `idle_stage` (tuxdraw.atm) | action, sprite | the idle animation as a task of the drawing that plays its stages |
+| `duck`, `crawl`, `jumping`, `can_jump`, `fall_mode`, `on_ground_flag`, `backflipping`, `backflip_direction`, `sliding`, `slidejumping`, `is_slidejump_falling`, `was_crawling_before_slide`, `swimming`, `swimboosting`, `water_jump`, `stone`, `growing`, `dying`, `winning`, `deactivated`, `ghost_mode`, `climbing`, `wants_buttjump`, `does_buttjump`, `buttjump_stomp`, `jump_early_apex`, `released_object`, `velocity_override`, `on_left_wall`, `on_right_wall`, `in_walljump_tile`, `can_walljump`, `on_ice`, `ice_this_frame`, `no_water`, `is_intentionally_safe`, `peeking_x`, `peeking_y` | control | the modes of the original, changed and read inside one update, and read by the others |
+| `jump_button_timer`, `coyote_timer`, `invincible_timer`, `skidding_timer`, `post_damage_safety_timer`, `temp_safety_timer`, `kick_timer`, `buttjump_timer`, `dying_timer`, `backflip_timer`, `bubble_timer`, `unduck_hurt_timer`, `idle_timer`, `sliding_rotation_timer` | period | asked at a point of the update (`timer_started`, `timer_check`), not at the update of the step, where `SP.Wait` ends |
+| `reset_action`, `should_fancy_idle`, `fancy_idle_active`, `idle_stage` (tuxdraw.atm) | action, sprite | the choice of the action of the original, by the modes above |
 | `dir`, `old_dir`, `bonus`, `boost`, `speedlimit`, `last_ground_y`, `floor_x`, `floor_y`, `swimming_angle`, `swimming_accel_modifier`, `current_sliding_angle`, `target_sliding_angle`, `last_sliding_angle`, `ending_direction`, `grabbed`, `controller`, `visible` | data | stay |
 
 ### Others

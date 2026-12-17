@@ -112,6 +112,7 @@ See C for the decisions taken as recommended.
 | B9 | When several scripts wake in the same step, the original wakes them in the order of their wake-up times (a heap); the port wakes them in the order of their tasks. The same when their times differ only within a step. To check when a level has two scripts waiting at once | |
 | B10 | T3 to T9 | See the plan |
 | B11 | The phases of the badguy classes (`b.bomb`, `b.st`, `b.sleep`, `b.ice` and its timers, `ground_set`, `puff_timer`) stay until the events of labels (`await t::lbl`, lang `.claude/plans/261217-events.md`) are on lang main; then their tasks, with labels. Decided by the author on 2026-12-17 ("2"); meanwhile, the player mode by mode | Waiting for lang |
+| B12 | The player stays the translation of `Player`, its modes as the fields of `p` (the author, 2026-12-17, "1": modes change in the middle of an update, and the others ask for them at once); only what goes without changing the trace goes (`dead`, the timer of a sound). See doc/state.md | Decided |
 
 ## C. Reported or decided, and not acknowledged
 
