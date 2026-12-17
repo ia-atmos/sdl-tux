@@ -33,6 +33,7 @@ val TUX_INVINCIBLE_TIME_WARNING = 2.0
 val TUX_SAFE_TIME = 1.8
 val TUX_INVINCIBLE_TIME = 14.0
 val TUX_BACKFLIP_TIME = 2.1
+val DYING_TIME = 3.0
 val TIME_UNTIL_IDLE = 5000
 val WALK_ACCELERATION_X = 300.0
 val RUN_ACCELERATION_X = 400.0
@@ -109,7 +110,7 @@ func is_big () {
     p.bonus != BONUS.NONE
 }
 func is_alive () {
-    !p.dying && !p.dead
+    !p.dying
 }
 func is_invincible () {
     SP.timer_started(p.invincible_timer)
@@ -271,7 +272,7 @@ func init (bonus) {
     set p.controller = ctl
     K.reset(scripting)
     set p.bonus = bonus
-    set p.duck, p.crawl, p.dead, p.dying, p.winning = false, false, false, false, false
+    set p.duck, p.crawl, p.dying, p.winning = false, false, false, false
     set p.backflipping, p.backflip_direction = false, 0
     set p.peeking_x, p.peeking_y = :auto, :auto
     set p.stone, p.sliding, p.slidejumping, p.swimming, p.swimboosting = false, false, false, false, false
@@ -1343,7 +1344,7 @@ func kill (completely) {
         set_bonus(BONUS.NONE, true)
         set p.dying = true
         set p.duck, p.crawl = false, false
-        SP.timer_start(p.dying_timer, 3.0)
+        SP.timer_start(p.dying_timer, DYING_TIME)
         set_group(GROUP.DISABLED)
         ;; (no players alive, no checkpoint: no falling coins, no fade)
     }
@@ -1691,10 +1692,10 @@ func update (dt) {
         }
     }
 
+    ;; dead (`m_dead`): the update gives `:dead`, and the life ends
     if p.dying && SP.timer_check(p.dying_timer) {
         set_bonus(BONUS.NONE, true)
-        set p.dead = true
-        return nil
+        return :dead
     }
 
     if !p.dying && !p.deactivated {
@@ -1934,6 +1935,12 @@ func update (dt) {
 ;; ---------------------------------------------------------------------
 ;; For the trace
 
+;; `m_dead`, for the trace: the time of the death is over (the update
+;; gives `:dead`)
+func dead () {
+    p.dying && (SP.timer_gone(p.dying_timer) >= DYING_TIME)
+}
+
 ;; The line `P` of the trace (tools/bench/README.md)
 func trace_line (tick, coins) {
     val box = bbox()
@@ -1947,7 +1954,7 @@ func trace_line (tick, coins) {
     to.stringf("%d P %.9g %.9g %.9g %.9g b=%d d=%s g=%d j=%d k=%d s=%d w=%d y=%d x=%d e=%d c=%d",
         tick, box.x, box.y, vx(), vy(), p.bonus, d, flag(p.on_ground_flag), flag(p.jumping),
         flag(p.duck), flag(SP.timer_started(p.skidding_timer)), flag(p.swimming),
-        flag(p.dying), flag(p.dead), flag(p.winning), coins)
+        flag(p.dying), flag(dead()), flag(p.winning), coins)
 }
 func flag (b) {
     if b => 1 => 0

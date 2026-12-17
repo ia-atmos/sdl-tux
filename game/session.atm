@@ -979,14 +979,16 @@ task Life (lvl, ts, cont, n) {
             }
         }
     }
+    ;; a step; whether Tux is dead (`m_dead`)
     val func update () {
-        if life.running && life.stopped {
+        val dead = if life.running && life.stopped {
             ;; Tux is stopped: only the sequence moves
             emit :endseq
+            false
         } else {
             ;; `Sector::update`: the scripts, the objects, the collisions
             emit :scripts
-            P.update(SP.time.dt)       ;; the player first (the priority of the object manager)
+            val d = P.update(SP.time.dt)       ;; the player first (the priority of the object manager)
             C.update(SP.time.dt, P.p)
             emit :update
             ;; the collisions, and the objects that come and go
@@ -994,8 +996,10 @@ task Life (lvl, ts, cont, n) {
             CO.update(cb)
             O.flush()
             emit :flush
+            d == :dead
         }
         emit @:global :stepped
+        dead
     }
 
     ;; a life restarted after a death starts in the step of the death
@@ -1003,14 +1007,14 @@ task Life (lvl, ts, cont, n) {
         begin(await :step)
     }
     loop {
-        update()
+        val dead = update()
         begin(await :step)
         ;; `check_end_conditions`: the level is done, after one more step
         if life.done {
             update()
             break :won
         }
-        if !life.endseq && P.p.dead {
+        if !life.endseq && dead {
             break :restart
         }
     }
