@@ -346,16 +346,23 @@ func turn_around (b) {
     set_action(b, face(b))
     set b.o.ph.vx = -b.o.ph.vx
     set b.o.ph.ax = -b.o.ph.ax
-    ;; if we get dizzy, we fall off the screen
-    if SP.timer_started(b.turn_timer) {
-        val c = b.turn_counter
-        set b.turn_counter += 1
-        if c > 10 {
-            kill_fall(b)
+    ;; if we get dizzy, we fall off the screen (`Dizzy`)
+    val me = b.me
+    emit @me :turn
+}
+
+;; `WalkingBadguy::turn_around`, dizzy: the twelfth turn in one second
+;; after a first one, and each one after it, kill it
+task Dizzy (b) {
+    loop {
+        await :turn
+        watching SP.Wait(1) {
+            await :turn -> drop(11)
+            loop {
+                kill_fall(b)
+                await :turn
+            }
         }
-    } else {
-        SP.timer_start(b.turn_timer, 1)
-        set b.turn_counter = 0
     }
 }
 
@@ -855,7 +862,7 @@ task BadGuy (life, objs, o, cls, uid) {
         colgroup_active = cls.colgroup || O.COL.MOVING,
         glinting = (o.glinting == true),                    ;; m_is_glinting
         grabbed = false, in_water = false,
-        turn_timer = SP.timer(), turn_counter = 0, alpha = 1,
+        alpha = 1,
         walk_speed = cls.walk_speed, max_drop = cls.max_drop,
         anim = SP.anim_new(), slope = 0,
     ]
@@ -865,6 +872,8 @@ task BadGuy (life, objs, o, cls, uid) {
     init(b)
 
     par :any {
+        await Dizzy(b)          ;; before the states, at each update
+    } with {
         ;; the states, in sequence; the first update finds it waiting
         var n = await State(b, waiting(true), false)
         loop {
