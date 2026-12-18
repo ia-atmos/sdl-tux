@@ -21,7 +21,7 @@ func hit (b, bits, nx, ny) {
             set b.ground_y = b.o.box.y
             set b.ground_set = true
             ;; `STATE_ACTIVE`: active (killed, it falls with no jump)
-            B.set_vy(b, if b.me.active => -600 => 0)
+            B.set_vy(b, if B.active(b.me) => -600 => 0)
             B.on_ground_hit(b, bits, nx, ny)
         }
         bit.and(bits, O.HIT.TOP) != 0 => B.set_vy(b, 0)

@@ -33,13 +33,12 @@ var func B.kill_fall (b :Bad.Walking.Bomb) {
         P.ungrab_object()          ;; `stop_grabbing`
     }
     if b.o.valid {                 ;; `is_valid`: not yet exploded
-        B.set_state(b, :gone)
         val objs = b.objs
         O.obj_del(b.o)
         O.look_del(b.l)
         val cx, cy = R.middle_x(b.o.box), R.middle_y(b.o.box)
         spawn @objs B.Explosion(b.life, cx, cy, 1464.8 * 32.0 * 32.0)
-        B.run_dead_script(b)
+        B.die(b, :gone [])              ;; gone at the next update
     }
 }
 

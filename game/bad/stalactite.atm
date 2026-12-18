@@ -68,12 +68,12 @@ func squish (b) {
     B.gravity(b, true)
     B.set_vx(b, 0)
     B.set_vy(b, 0)
-    B.set_state(b, B.BG.SQUISHED)
+    val t = B.enter(b, B.BG.SQUISHED)
     B.set_action(b, "squished")
     val l = b.l
     set l.layer = 50      ;; drawn in LAYER_OBJECTS
     B.group(b, O.COL.MOVING_ONLY_STATIC)
-    B.run_dead_script(b)
+    B.die(b, :squish [t])
 }
 
 ;; `Stalactite::deactivate`: one that is not hanging is gone

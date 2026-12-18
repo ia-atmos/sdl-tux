@@ -24,10 +24,11 @@ the end of an animation), **action** (a change of action),
 | `Session` (session.atm) | `cont` | control | the count of lives (14d639b) |
 | `Block` (session.atm) | `b.bouncing`, `b.dir`, `b.original_y`, `b.breaking` | control | a bounce as a task (`Bouncing`), restarted by `:bounce`; the breaking bounces as a second loop (ea9e0d9) |
 | `BonusBlock`, `Brick` (session.atm) | `pub.empty`, `empty`, `gone` | control | the full and empty phases in sequence; the break as the end of the task (ea9e0d9) |
-| `BadGuy` (badguy.atm) | `b.state` | control | each state as a task that returns the next one; a state asked from outside is an event `:state`, in at the next update; the number only for the trace (c033af9) |
+| `BadGuy` (badguy.atm) | `b.state` | control | the phases of the code of `BadGuy`, nested as the table of its transitions (`.claude/plans/261218-badguy-machines.md`); a kill is an event (`:squish`, `:fall`, `:gone`) that comes in at the next update; the number only for the trace (c033af9, then the skeleton reviewed by the author) |
 | `BadGuy` | `b.removed`, `b.initialized` | control | the end of the loop of states; the first waiting state initializes (c033af9) |
 | `BadGuy` | `b.state_timer`, `b.alpha_before` | period | the timer and the alpha given to the squished and fading states (c033af9) |
 | `BadGuy` | `b.turn_timer`, `b.turn_counter` | period | `Dizzy`, a task over the turns in one second (b0f016f) |
+| `BadGuy` | `pub.active` | control | `active(t)`: the labels `::active::` and `::dying::` (the skeleton reviewed by the author) |
 | `BadGuy` | `b.grabbed` | control | `held(b)`, what the player holds (e1abddd) |
 | `Life` (session.atm) | `life.endseq`, `life.running`, `life.stopped`, `life.done`, `walk.stopped` | control | the phases of the life (playing, walking, stopped), each from the start of a step; the walk as a task that ends when done (d13e9dd) |
 | `SSpiky` (bad/spiky.atm) | `b.sleep` (sleeping, waking, walking) | control | `Phases`, a task of the class with a label per phase; walking, its tag becomes `:Bad.Walking.Spiky` |
@@ -49,7 +50,7 @@ the end of an animation), **action** (a change of action),
 
 | Variable | Class | What removes it |
 |---|---|---|
-| `task.active` (`b.me.active`) | data | stays: what the others read (`is_active`); set by the states, one update after the activation, as in the original |
+
 | `b.on_ground`, `b.in_water`, `b.nx`, `b.ny`, `b.slope`, `b.glinting` | data | stay (what the collisions of this step say; the slope found by `might_fall`) |
 | (all the classes below) | | | wait for the events of labels in lang (`await t::lbl`); then the phases as labels of a task of the class (the author, 2026-12-17) |
 | `Iceblock`: `b.ice` (normal, flat, kicked, grabbed, waking), `b.flat_timer`, `b.nokick_timer`, `b.squishcount` | control, period | each state as a task; the timers as `SP.Wait` |

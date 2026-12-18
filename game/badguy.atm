@@ -14,9 +14,10 @@
 ;; As in the original, a badguy is updated at each step (`:update`), and
 ;; it receives the collisions of its object: with the solids (`:solid`),
 ;; with the tiles (`:tile`), and with the other objects (`:hit`), whose
-;; response is `pub.resp`. Its states (`BadGuy::State`) are tasks in
-;; sequence (below, `State`); the number of the state is written only for
-;; the trace (the lines `E` and `B`, `o.state`), never read.
+;; response is `pub.resp`. Its states (`BadGuy::State`) are the phases of
+;; the code of `BadGuy`, with their labels (`::active::`, read by
+;; `active`); the number of the state is written only for the trace (the
+;; lines `E` and `B`, `o.state`), never read.
 ;;
 ;; Its object of the collisions, with its physic, is `b.o`; the trace reads
 ;; there its uid, its class, its state and its direction.
@@ -121,7 +122,7 @@ task Explosion (life, x, y, push_strength) {
                         match t.kind {
                             :badguy => {
                                 ;; a walking badguy, active, gets the speed
-                                if t.walks && t.active {
+                                if t.walks && active(t) {
                                     set n.o.ph.vx = n.o.ph.vx + n.ax
                                     set n.o.ph.vy = n.o.ph.vy + n.ay
                                 }
@@ -263,12 +264,18 @@ func enter (b, s) {
     }
 }
 
-;; `set_state` from outside the states (a collision, a kill): the state
-;; comes in at the next update; `:gone`, the badguy leaves then
-func set_state (b, s) {
-    val t = if s == :gone => nil => enter(b, s)
+;; `is_active`: from its first update as active until it dies, is
+;; deactivated, or is gone (the labels of `BadGuy`)
+func active (t) {
+    (t ?? ::active::) && !(t ?? ::dying::)
+}
+
+;; It dies (`run_dead_script`), and goes on, from the next update, as
+;; `how` says: `:squish [timer]`, `:fall []`, or `:gone []` (exploded)
+func die (b, how) {
+    run_dead_script(b)
     val me = b.me
-    emit @me :state [s, t]
+    emit @me how
 }
 
 ;; `Portable::m_grabbed`: whether the player holds it
@@ -288,8 +295,7 @@ func grab_move (b, x, y) {
 ;; `BadGuy::run_dead_script` (no dead scripts yet): a glinting badguy
 ;; leaves a coin
 func run_dead_script (b) {
-    if b.me.active {
-        set b.me.active = false
+    if active(b.me) {
         if b.glinting {
             val objs = b.objs
             val cx = R.middle_x(b.o.box) - 16.0
@@ -303,14 +309,14 @@ func run_dead_script (b) {
 
 ;; `BadGuy::kill_squished`, by the player
 func kill_squished (b) {
-    if b.me.active {
+    if active(b.me) {
         gravity(b, true)
         set_vx(b, 0)
         set_vy(b, 0)
-        set_state(b, BG.SQUISHED)
+        val t = enter(b, BG.SQUISHED)
         group(b, O.COL.MOVING_ONLY_STATIC)
         P.bounce()
-        run_dead_script(b)
+        die(b, :squish [t])
     }
 }
 
@@ -416,14 +422,14 @@ var func active_update (b :Bad) {
 
 ;; `BadGuy::kill_fall`
 var func kill_fall (b :Bad) {
-    if b.me.active {
+    if active(b.me) {
         set_vy(b, 0)
         set_ay(b, 0)
         gravity(b, true)
-        set_state(b, BG.FALLING)
+        enter(b, BG.FALLING)
         val l = b.l
         set l.layer = O.world.foremost + 1
-        run_dead_script(b)
+        die(b, :fall [])
     }
 }
 
@@ -466,7 +472,7 @@ var func collision_player (b :Bad, bits) {
 
 ;; `BadGuy::collision`: the response to a hit by another object
 var func collision (b :Bad, other, bits) {
-    if !b.me.active {
+    if !active(b.me) {
         return O.HIT.ABORT
     }
     if held(b) {
@@ -474,7 +480,7 @@ var func collision (b :Bad, other, bits) {
     }
     val t = b.life.byid@other
     if t && (t.kind == :badguy) {
-        if t.active && (O.obj_of(other).group == O.COL.MOVING) {
+        if active(t) && (O.obj_of(other).group == O.COL.MOVING) {
             return collision_badguy(b, t, bits)
         }
     }
@@ -549,7 +555,7 @@ var func active_update (b :Bad.Walking) {
 
 var func collision_solid (b :Bad.Walking, bits, nx, ny) {
     on_ground_hit(b, bits, nx, ny)
-    if !b.me.active {
+    if !active(b.me) {
         super()
     } else {
         if (bit.and(bits, O.HIT.TOP) != 0) && (vy(b) < 0) {
@@ -679,108 +685,38 @@ func might_fall (b, height) {
 }
 
 ;; ---------------------------------------------------------------------
-;; The states of a badguy (`BadGuy::State`), as tasks in sequence: each
-;; one runs its part of `BadGuy::update` at each update, and returns the
-;; next state. A state asked from outside (`set_state`, at a collision)
-;; comes in at the next update, as in the original, where `m_state`
-;; changes at once and the next update runs the part of the new state.
+;; The phases of a badguy (`BadGuy::State`), as the code of `BadGuy`:
+;; waiting (`::init::`, `::inactive::`), `::active::`, then, killed,
+;; `::squished::` and `::fading::`, or `::falling::`. A kill during a step
+;; (`die`) comes in at the next update, as in the original, where
+;; `m_state` changes at once and the next update runs the new state.
 
-;; `BadGuy::update`, before the part of the state: out of the sector, it
-;; is gone; off screen and not falling down, it is inactive (gone, if its
-;; class says so)
-func pre (b) {
-    if out(b) && !held(b) {
-        run_dead_script(b)
-        return :gone
-    }
-    if b.me.active && offscreen(b) && (vy(b) <= 0) {
-        val gone = deactivate(b)
-        enter(b, BG.INACTIVE)
-        set b.in_water = water(b, b.in_water)
-        return gone || BG.INACTIVE
-    }
+;; `BadGuy::update`, before the part of each phase: the water
+func water_update (b) {
     set b.in_water = water(b, b.in_water)
-    nil
 }
 
-;; A state: its part, `body(b)`, at each update (the first one at once,
-;; with `now`), until it gives the next state (and its timer), which runs
-;; from the next update on, or until one is asked, or comes from `pre`,
-;; which runs at once (the last one asked in a step comes in at the next
-;; update).
-task State (b, body, now) {
-    par :any {
-        var e = await :state
-        watching :update {
-            loop x on :state {
-                set e = x
+;; `STATE_INIT`, `STATE_INACTIVE`: whether it activates (`try_activate`);
+;; `first`, at the first activation, it initializes
+func wake (b, first) {
+    set b.in_water = in_water(b)
+    val go = P.is_alive() && !offscreen(b)
+    if go {
+        enter(b, BG.ACTIVE)
+        if first {
+            if b.start_dir == :auto {
+                set_dir(b, if P.p.o.box.x > R.right(b.o.box) => :right => :left)
             }
+            initialize(b)
         }
-        if e@0 == :gone {
-            return [:gone]
-        }
-        val p = pre(b)
-        if p {
-            return [p, nil, true]
-        }
-        return [e@0, e@1, true]
-    } with {
-        if !now {
-            await :update
-            val p = pre(b)
-            if p {
-                return [p, nil, true]
-            }
-        }
-        loop {
-            val n, t = body(b)
-            set b.on_ground = false
-            if n {
-                return [n, t, false]
-            }
-            await :update
-            val p = pre(b)
-            if p {
-                return [p, nil, true]
-            }
-        }
+        activate(b)
     }
+    set b.on_ground = false
+    go
 }
 
-;; A state in which the sprite advances, when it is drawn, after the step
-task Shown (b, body, now) {
-    par :any {
-        await State(b, body, now)
-    } with {
-        loop on :stepped {
-            SP.anim_update(b.anim)
-        }
-    }
-}
-
-;; `STATE_INIT` and `STATE_INACTIVE`: until near the player, alive
-;; (`try_activate`); `first`, at the first activation, it initializes
-func waiting (first) {
-    \(b) {
-        set b.me.active = false
-        set b.in_water = in_water(b)
-        if P.is_alive() && !offscreen(b) {
-            enter(b, BG.ACTIVE)
-            if first {
-                if b.start_dir == :auto {
-                    set_dir(b, if P.p.o.box.x > R.right(b.o.box) => :right => :left)
-                }
-                initialize(b)
-            }
-            activate(b)
-            BG.ACTIVE
-        }
-    }
-}
-
-;; `STATE_ACTIVE`: active from its first update on
-func active (b) {
-    set b.me.active = true
+;; `STATE_ACTIVE`
+func live (b) {
     ;; a glinting badguy sparkles
     if b.glinting && (O.rand_i(0, 8) == 0) {
         val objs = b.objs
@@ -789,49 +725,19 @@ func active (b) {
         spawn @objs O.SpriteParticle("images/particles/glint.sprite", "default", px, py, 0, 0, 0, 0, O.LAYER_OBJECTS + 6)
     }
     active_update(b)
-    nil
+    set b.on_ground = false
 }
 
-;; `STATE_SQUISHED`: it lies for its time, then fades, or is gone
-func squished (timer) {
-    \(b) {
-        set b.me.active = false
-        if SP.timer_check(timer) {
-            if b.alpha > 0 {
-                return (BG.FADING, enter(b, BG.FADING))
-            }
-            :gone
-        } else {
-            O.physic_move(b.o)
-            nil
-        }
+;; The sprite advances when it is drawn, after the step
+task Animated (b) {
+    loop on :stepped {
+        SP.anim_update(b.anim)
     }
-}
-
-;; `STATE_FADING`: it fades for its time, from its alpha, then it is gone
-func fading (alpha, timer) {
-    \(b) {
-        if SP.timer_check(timer) {
-            :gone
-        } else {
-            set b.alpha = alpha * (1.0 - SP.timer_progress(timer))
-            val l, a = b.l, b.alpha
-            set l.alpha = a
-            nil
-        }
-    }
-}
-
-;; `STATE_FALLING`: down, until out of the sector
-func falling (b) {
-    set b.me.active = false
-    O.physic_move(b.o)
-    nil
 }
 
 ;; `BadGuy::collision_tile`
 func collision_tile (b, attrs) {
-    if b.me.active {
+    if active(b.me) {
         if (bit.and(attrs, TILE.WATER) != 0) && (bit.and(attrs, TILE.HURTS) == 0) && !b.in_water {
             set b.in_water = true
         }
@@ -855,7 +761,7 @@ task BadGuy (life, objs, o, cls, uid) {
     O.look_obj(l, ob)
     set l.hidden = true
     ;; what the others read of it
-    set pub = [resp=O.HIT.FORCE, kind=:badguy, active=false, freezable=cls.freezable,
+    set pub = [resp=O.HIT.FORCE, kind=:badguy, freezable=cls.freezable,
                can_break=false, cls=cls.tag, walks=(cls.tag ?? :Bad.Walking)]
     set life.byid@id = pub
     defer {
@@ -886,23 +792,107 @@ task BadGuy (life, objs, o, cls, uid) {
     set ob.uid, ob.cls, ob.state, ob.left = uid, name, BG.INIT, b.dir == :left
     init(b)
 
+    ::life::
     par :any {
+        ;; out of the sector, not held: gone (`BadGuy::update`)
+        await :update -> filter(\{ out(b) && !held(b) })
+        run_dead_script(b)
+    } with {
         await Phases(b)
         await :never            ;; the last phase lasts
     } with {
-        await Dizzy(b)          ;; before the states, at each update
+        await Dizzy(b)          ;; before the phases, at each update
     } with {
-        ;; the states, in sequence; the first update finds it waiting
-        var n = await State(b, waiting(true), false)
-        loop {
-            val s, t, now = (n@0, n@1, n@2)
-            until s == :gone
-            set n = match s {
-                BG.ACTIVE   => await Shown(b, active, now)
-                BG.INACTIVE => await State(b, waiting(false), now)
-                BG.SQUISHED => await Shown(b, squished(t), now)
-                BG.FADING   => await Shown(b, fading(b.alpha, t), now)
-                BG.FALLING  => await Shown(b, falling, now)
+        ::alive::
+        val how = par :any {
+            ;; killed, or exploded, during a step: not active at once
+            await <:squish || :fall || :gone>
+            ::dying::
+            await :never
+        } with {
+            ;; and the next phase from the next update on
+            val e = await <:squish || :fall || :gone>
+            await :update
+            e
+        } with {
+            ::init::
+            loop {
+                await :update
+                water_update(b)
+                until wake(b, true)
+            }
+            ::awake::
+            loop {
+                ::shown::
+                par :any {
+                    await Animated(b)
+                } with {
+                    await :update
+                    ::active::
+                    loop {
+                        water_update(b)
+                        live(b)
+                        await :update
+                        until offscreen(b) && (vy(b) <= 0)
+                    }
+                    ;; off screen and not falling down: inactive (gone,
+                    ;; if its class says so)
+                    val gone = deactivate(b)
+                    enter(b, BG.INACTIVE)
+                    if gone {
+                        return nil
+                    }
+                    water_update(b)
+                }
+                ::inactive::
+                loop {
+                    until wake(b, false)
+                    await :update
+                    water_update(b)
+                }
+            }
+        }
+        ::dead::
+        par :any {
+            await Animated(b)
+        } with {
+            ::killed::
+            if how ?? :squish {
+                ;; squished for its time, then it fades from its alpha
+                ::squished::
+                loop {
+                    water_update(b)
+                    until SP.timer_check(how@0)
+                    O.physic_move(b.o)
+                    set b.on_ground = false
+                    await :update
+                }
+                ::lain::
+                if b.alpha > 0 {
+                    ::fading::
+                    val t2 = enter(b, BG.FADING)
+                    val alpha = b.alpha
+                    loop {
+                        await :update
+                        water_update(b)
+                        until SP.timer_check(t2)
+                        set b.alpha = alpha * (1.0 - SP.timer_progress(t2))
+                        val a = b.alpha
+                        set l.alpha = a
+                        set b.on_ground = false
+                    }
+                }
+            } else {
+                ::fell::
+                if how ?? :fall {
+                    ::falling::
+                    loop {
+                        water_update(b)
+                        O.physic_move(b.o)
+                        set b.on_ground = false
+                        await :update
+                    }
+                }
             }
         }
     } with {
@@ -936,7 +926,7 @@ task BadGuy (life, objs, o, cls, uid) {
  vx=vx, vy=vy, set_vx=set_vx, set_vy=set_vy, set_ax=set_ax, set_ay=set_ay,
  gravity=gravity, group=group, colgroup=colgroup, face=face, back=back,
  toward_player=toward_player, set_action=set_action, set_dir=set_dir,
- set_state=set_state, held=held, run_dead_script=run_dead_script, grab_move=grab_move,
+ enter=enter, die=die, active=active, held=held, run_dead_script=run_dead_script, grab_move=grab_move,
  kill_squished=kill_squished, on_ground_hit=on_ground_hit,
  bad_active_update=bad_active_update, bad_collision_solid=bad_collision_solid,
  walk_initialize=walk_initialize, turn_around=turn_around, hits_ahead=hits_ahead,

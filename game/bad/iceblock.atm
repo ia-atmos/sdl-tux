@@ -156,7 +156,7 @@ var func B.collision_squished (b :Bad.Walking.Iceblock) {
 
 ;; `MrIceBlock::collision_player`: flat, kicked from a side
 var func B.collision_player (b :Bad.Walking.Iceblock, bits) {
-    if ((b.ice == :waking) || (b.ice == :flat)) && b.me.active {
+    if ((b.ice == :waking) || (b.ice == :flat)) && B.active(b.me) {
         if bit.and(bits, O.HIT.LEFT) != 0 {
             B.set_dir(b, :right)
             P.kick()
