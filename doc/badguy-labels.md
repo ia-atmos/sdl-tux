@@ -1,9 +1,18 @@
 # The state machines of the badguys: tables and skeletons
 
-For the author's review (PORTS.md section 0, "3A", 2026-12-18): for
-each machine, its transitions (from, event, to), then the nested skeleton
-(labels, `watching`, `loop`, `...` for the bodies). No code changes until
-he reviews them.
+PORTS.md section 0: for each machine, its transitions (from, event, to),
+then the nested skeleton (labels, `watching`, `loop`, `...` for the
+bodies).
+
+Status:
+
+- 1 (BadGuy): reviewed by the author on 2026-12-18 ("1"), done in
+  abbf577; the labels of the old rule went in 45ce448 (G14).
+- 2 (SSpiky): done in e429ded before the rule; its form is the one the
+  classes follow (below).
+- 3 to 7: written during the general review of 2026-12-19, when rule 3A
+  was suspended (the author reads them at the end); each section says
+  the commit that does it.
 
 Two facts of the original shape every skeleton:
 
@@ -62,7 +71,19 @@ Today (c033af9) it is a loop over state tasks that return the next one,
 replaces both: the nesting accepts only the valid changes, and
 `::active::` is the read.
 
-## 2. SSpiky (done in e429ded, for review)
+## 2. The form of the phases of a class
+
+A class with phases has a task `Phases` (an open task, one clause per
+class; none for a class with no phases), which `BadGuy` runs while it
+lives and keeps in `b.ph`. Its phases are labels; the per-update work of
+a phase is in its stretch, woken by `:active_update`, which the class's
+clause of `active_update` emits (the only thing it does). The collision
+methods stay the open functions of the original (`virtual`); where they
+asked the phase field, they ask the label: `b.ph ?? ::kicked::`. An
+order from a collision (`:trigger`, `:landed`, `:flat`...) is an event
+at the badguy; the phase that may take it watches it.
+
+## 3. SSpiky (e429ded; b.ph in the general review)
 
 | From | Event | To |
 |---|---|---|
@@ -79,105 +100,131 @@ var task Phases (b :Bad.Walking.Spiky.Sleeping) {
 }
 ```
 
-## 3. Jumpy
+## 4. Jumpy
 
 | From | Event | To |
 |---|---|---|
-| dropped | `:solid` from below | jumping (it jumps at each landing) |
+| dropped | a hit from below (`:landed`) | jumping (it jumps at each landing) |
 
 ```
-::dropped:: await :solid -> filter bottom        ;; its action: "editor"
-::jumping:: loop { await :update ; ... }          ;; its action by its height
+var task Phases (b :Bad.Jumpy) {
+    ::dropped::
+    watching :landed {
+        loop { await :active_update ; ... }    ;; its action: "editor"
+    }
+    ::jumping::
+    loop { await :active_update ; ... }        ;; its action by its height
+}
+;; hit(): emit @me :landed
 ```
 
-## 4. Flying snowball
+## 5. Flying snowball
 
-Not phases: a rhythm while active.
+Not phases: a rhythm, restarted at each activation.
 
 | From | Event | To |
 |---|---|---|
-| (active) | 4 to 8 s | a puff of smoke, again |
+| (any) | `:activated` | a puff in 4 to 8 s |
+| (active) | the time is up, at an update | a puff, and again |
 
 ```
-;; inside ::active::, started at each activation
-loop { await SP.Wait(random 4..8) ; puff }
+var task Phases (b :Bad.Flying) {
+    await :activated
+    loop {
+        watching :activated {
+            loop {
+                ...                                  ;; a timer of 4 to 8 s
+                loop { await :active_update ; ... ; until SP.timer_check(t) }
+                ...                                  ;; the puff
+            }
+        }
+    }
+}
 ```
 
-## 5. Stalactite
+## 6. Stalactite
 
 | From | Event | To |
 |---|---|---|
 | hanging | update, the player below and seen | shaking |
-| shaking | 0.8 s | falling |
-| falling | `:solid` from below | squished |
-| any but hanging | deactivated | gone |
+| shaking | 0.8 s, at an update | falling |
+| falling | a solid from below (`:squished`) | squished |
+| not hanging | deactivated | gone (its `deactivate`) |
 
 ```
-::hanging:: loop { await :update ; until reach(b) }
-::shaking:: watching SP.Wait(0.8) { loop { await :update ; ... } }
-::falling:: watching <:solid -> filter bottom> { loop { await :update ; ... } }
-::squished:: ...
-;; collisions: b.me ?? ::falling:: (kills a badguy), ::squished:: (harmless)
+var task Phases (b :Bad.Stalactite) {
+    ::hanging::
+    loop { await :active_update ; until P.is_alive() && reach(b) }
+    ::shaking::
+    loop { await :active_update ; ... ; until SP.timer_check(t) }
+    ::falling::
+    watching :squished {
+        loop { await :active_update ; ... }
+    }
+    ::squished::
+}
+;; collisions: b.ph ?? ::falling:: (kills a badguy, squishes on the
+;; ground), b.ph ?? ::squished:: (harmless); deactivate: !(b.ph ?? ::hanging::)
 ```
 
-## 6. Mr. Bomb
+## 7. Mr. Bomb
 
 | From | Event | To |
 |---|---|---|
-| walking | `:squish` (the player from above) | ticking |
-| ticking | the animation done | exploded |
-| ticking | a hit while it moves, `:fall` | exploded |
-| ticking | `:grab` / `:ungrab` | held / thrown, ticking on |
+| walking | squished by the player (`:trigger`) | ticking |
+| ticking | the animation done, a hit while it moves, `:fall` | exploded (the badguy is gone) |
 
 ```
-::walking:: await :squish                         ;; a walking badguy until then
-::ticking:: watching <animation done || :fall || moving hit> {
+var task Phases (b :Bad.Walking.Bomb) {
+    ::walking::
+    watching :trigger {
+        loop { await :active_update ; ... }    ;; a walking badguy
+    }
+    ::ticking::
+    loop { await :active_update ; ... }        ;; held or not; it explodes at the end
+}
+;; collisions: b.ph ?? ::ticking::
+```
+
+## 8. Mr. Ice Block
+
+| From | Event | To |
+|---|---|---|
+| walking | squished (count < 10) | flat |
+| walking, kicked | squished the tenth time | falling (kill_fall) |
+| flat | 4 s, at an update | waking |
+| waking | the animation done, at an update | walking |
+| flat, waking | the player from a side, or squished after 0.1 s | kicked |
+| flat | grabbed | held |
+| held | let go up and fast, or sideways | kicked |
+| held | let go up and slow, or down | flat |
+| kicked | slower than 1.5 × its walk, at a solid | walking |
+| kicked | squished | flat |
+
+The ice block changes phase from its collisions, at once (the original's
+`MrIceBlock::set_state`, with its effects: the action, the timer, the
+size), and from its update. Each change is an event at the badguy
+(`:ice [phase]`) that `Phases` takes: the phases are a loop where each
+one watches the events that leave it, and the next one is the value of
+the event.
+
+```
+var task Phases (b :Bad.Walking.Iceblock) {
+    var next = :walking          ;; the value of the event that left the last phase
     loop {
-        ::free:: await :grab
-        ::held:: await :ungrab
-    }
-}
-::exploded:: ...                                  ;; the explosion, gone at the next update
-```
-
-## 7. Mr. Ice Block
-
-| From | Event | To |
-|---|---|---|
-| walking | `:squish` (count < 10) | flat (4 s) |
-| walking, kicked | `:squish` the tenth time | falling |
-| flat | 4 s | waking |
-| waking | the animation done | walking |
-| flat, waking | the player from a side, or `:squish` after 0.1 s | kicked |
-| flat | `:grab` | held |
-| held | `:ungrab` up, fast | kicked |
-| held | `:ungrab` up slow, or down | flat |
-| held | `:ungrab` sideways | kicked |
-| kicked | slower than 1.5 × its walk | walking |
-| kicked | `:squish` | flat |
-
-```
-::block:: loop {
-    ::walking:: watching :squish { loop { await :update ; ... } }
-    ::stopped:: loop {                                 ;; flat or held
-        val how = watching <:kick || :grab> {
-            ::flat::   watching SP.Wait(4) { ... }
-            ::waking:: await <animation done>
-            break                                      ;; walks again
+        set next = match next {
+            :walking => ::walking:: watching :ice { loop { await :active_update ; ... } }
+            :flat    => ::flat::    watching :ice { loop { await :active_update ; ... } }
+            ...
         }
-        if how == :grab {
-            ::held:: val d = await :ungrab
-            if (d is flat) { continue }
-        }
-        ::kicked:: watching <:squish || slow> { loop { await :update ; ... } }
-        ...                                            ;; squished: flat; slow: walks
     }
 }
 ```
 
-The ice block is the only machine whose skeleton has a choice inside a
-loop (the way it is let go decides flat or kicked); the others are
-sequences.
+This one keeps a `match` over the next phase, the value of the event
+that ended the last one: its transitions are a graph (flat, held and
+kicked reach each other in both ways), not a nesting. See doubt 5 in
+`doc/doubts.md`.
 
 ## What the collision methods become
 
@@ -185,4 +232,4 @@ The open functions with a clause per class (`collision_solid`,
 `collision_badguy`, `collision_player`...) stay: they are the dispatch of
 the original (`virtual`). Inside, a test of a phase field
 (`b.ice == :kicked`) becomes a test of the label
-(`b.me ?? ::kicked::`).
+(`b.ph ?? ::kicked::`).

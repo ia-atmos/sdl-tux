@@ -6,7 +6,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 ATMOS=${ATMOS:-$ROOT/../lang/atmos}
 BIN=$ROOT/out/play
 cd "$ROOT"
-if [ ! -x "$BIN" ] || [ -n "$(find game tst/play.atm -newer "$BIN" 2>/dev/null)" ]; then
+if [ ! -x "$BIN" ] || [ -n "$(find game tst/play.atm "$ATMOS" -newer "$BIN" 2>/dev/null)" ]; then
     mkdir -p out
     "$ATMOS" --emit=exe:"$BIN" tst/play || exit 1       # tst/play.cfg
 fi

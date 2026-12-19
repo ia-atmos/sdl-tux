@@ -8,7 +8,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 ATMOS=${ATMOS:-$ROOT/../lang/atmos}
 BIN=$ROOT/out/tux
 cd "$ROOT"
-if [ ! -x "$BIN" ] || [ -n "$(find game ../env-sdl/env.atm ../env-sdl/env.cfg -newer "$BIN" 2>/dev/null)" ]; then
+if [ ! -x "$BIN" ] || [ -n "$(find game ../env-sdl/env.atm ../env-sdl/env.cfg "$ATMOS" -newer "$BIN" 2>/dev/null)" ]; then
     mkdir -p out
     "$ATMOS" --emit=exe:"$BIN" game/main || exit 1
 fi
