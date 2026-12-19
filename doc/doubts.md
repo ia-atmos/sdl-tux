@@ -84,3 +84,30 @@ and why.
 - **Why.** It is what the original's `can_break()` gives to any badguy
   (a virtual method); (b) would make the blocks know the phases of one
   class.
+
+## 7. The response to a collision (`pub.resp`)
+
+- **What.** The session asks an object for its response to a hit by an
+  event (`emit @t :hit [...]`) and reads the field `t.resp` that the
+  task set in its reaction: a request and a reply.
+- **Options.** (a) Keep it. (b) The response as an open function over the
+  data of each kind of object (`collision(o, other, bits)`), called by
+  the session.
+- **Choice.** (a).
+- **Why.** The response depends on what the task holds in its locals
+  (the hits left in a block, the phase of a powerup, the clause of a
+  badguy's class), which a function outside the task does not see; the
+  collision kernel of the original asks it at once, in the middle of
+  its loop, so the reply cannot wait for another reaction. The field is
+  written only in the reaction to the request that reads it.
+
+## 8. The first call of the camera (`last.set`)
+
+- **What.** `camera.atm` keeps `last.set`, the `static` of the original's
+  `update_scroll_normal`, set at its first call in the program.
+- **Options.** (a) Keep it. (b) A camera task that takes the first
+  position before its loop.
+- **Choice.** (a).
+- **Why.** The camera is a function called by the life, at a fixed point
+  of each step; a task of its own would change the order of the step.
+  The `static` lives across lives, as in the original.
