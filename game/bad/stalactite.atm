@@ -1,6 +1,6 @@
 ;; `Stalactite`: it hangs, shakes when the player passes below, falls, and
 ;; is squished on the ground; it kills the player and the badguys it falls
-;; on. Its state: `:hanging`, `:shaking`, `:falling`, `:squished`.
+;; on. Its phases (`Phases`): hanging, shaking, falling, squished.
 
 import bit
 val B = import "../badguy.atm"
@@ -15,10 +15,6 @@ val CO = import "../coll.atm"
 set B.BADGUYS.stalactite = [tag=:Bad.Stalactite, name="stalactite",
     sprite="images/creatures/stalactite/stalactite_ice.sprite",
     group=O.COL.MOVING, colgroup=O.COL.TOUCHABLE, layer=-1]
-
-var func B.init (b :Bad.Stalactite) {
-    set b.st, b.shake_timer = :hanging, SP.timer()
-}
 
 ;; `Stalactite::active_update`: the player near, and seen
 ;; (`Sector::can_see_player`, from the middle of the stalactite)
@@ -37,34 +33,48 @@ func reach (b) {
         sees(pb.x, R.bottom(pb)) || sees(R.middle_x(pb), R.middle_y(pb))
 }
 
-;; `Stalactite::active_update`
+;; `Stalactite::active_update`, by its phases: hanging, until the player
+;; is below and seen; shaking for 0.8 s; falling, until it lands
+;; (`:squished`); squished
 var func B.active_update (b :Bad.Stalactite) {
-    val l = b.l
-    match b.st {
-        :hanging => {
-            if P.is_alive() && reach(b) {
-                SP.timer_start(b.shake_timer, 0.8)
-                set b.st = :shaking
-            }
-        }
-        :shaking => {
-            val dx = O.rand_i(-3, 3)
-            set l.dx = dx * 1.0
-            if SP.timer_check(b.shake_timer) {
-                set b.st = :falling
-                B.gravity(b, true)
-                B.colgroup(b, O.COL.MOVING)
-                set l.dx = 0.0
-            }
-        }
-        :falling => O.physic_move(b.o)
-        else => nil
+    val me = b.me
+    emit @me :active_update
+}
+var task B.Phases (b :Bad.Stalactite) {
+    ::hanging::
+    loop {
+        await :active_update
+        until P.is_alive() && reach(b)
     }
+    ::shaking::
+    do {
+        val l = b.l
+        val t = SP.timer()
+        SP.timer_start(t, 0.8)
+        loop {
+            await :active_update
+            set l.dx = O.rand_i(-3, 3) * 1.0
+            until SP.timer_check(t)
+        }
+        B.gravity(b, true)
+        B.colgroup(b, O.COL.MOVING)
+        set l.dx = 0.0
+    }
+    ::falling::
+    watching :squished {
+        loop {
+            await :active_update
+            O.physic_move(b.o)
+        }
+    }
+    ::squished::
+    await :never
 }
 
 ;; `Stalactite::squish`
 func squish (b) {
-    set b.st = :squished
+    val me = b.me
+    emit @me :squished
     B.gravity(b, true)
     B.set_vx(b, 0)
     B.set_vy(b, 0)
@@ -78,7 +88,7 @@ func squish (b) {
 
 ;; `Stalactite::deactivate`: one that is not hanging is gone
 var func B.deactivate (b :Bad.Stalactite) {
-    if b.st != :hanging => :gone => nil
+    if b.ph ?? ::hanging:: => nil => :gone
 }
 
 ;; it does not fall as a badguy
@@ -88,7 +98,7 @@ var func B.kill_fall (b :Bad.Stalactite) {
 
 ;; `Stalactite::collision_solid`
 var func B.collision_solid (b :Bad.Stalactite, bits, nx, ny) {
-    if (b.st == :falling) && (bit.and(bits, O.HIT.BOTTOM) != 0) {
+    if (b.ph ?? ::falling::) && (bit.and(bits, O.HIT.BOTTOM) != 0) {
         squish(b)
     }
 }
@@ -96,9 +106,9 @@ var func B.collision_solid (b :Bad.Stalactite, bits, nx, ny) {
 ;; `Stalactite::collision_badguy`
 var func B.collision_badguy (b :Bad.Stalactite, t, bits) {
     ifs {
-        b.st == :squished => O.HIT.ABORT
+        b.ph ?? ::squished:: => O.HIT.ABORT
         t.cls ?? :Bad.Stalactite => O.HIT.FORCE
-        b.st != :falling => O.HIT.FORCE
+        !(b.ph ?? ::falling::) => O.HIT.FORCE
         else => {
             if t.freezable {
                 `fprintf(stderr, "stalactite: freeze not done\n");`
@@ -112,7 +122,7 @@ var func B.collision_badguy (b :Bad.Stalactite, t, bits) {
 
 ;; `Stalactite::collision_player`
 var func B.collision_player (b :Bad.Stalactite, bits) {
-    if b.st != :squished {
+    if !(b.ph ?? ::squished::) {
         P.kill(false)
     }
     O.HIT.FORCE
