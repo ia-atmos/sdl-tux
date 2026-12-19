@@ -518,7 +518,13 @@ var func initialize (b :Bad.Walking) {
 }
 
 var func active_update (b :Bad.Walking) {
-    super()
+    walk_active_update(b)
+}
+
+;; `WalkingBadguy::active_update`, as a plain function, for the phases
+;; of a class (`MrBomb`)
+func walk_active_update (b) {
+    bad_active_update(b)
     ;; walk down slopes smoothly
     if b.on_ground && (b.ny != 0) && ((b.nx * vx(b)) >= 0) {
         set_vy(b, (math.abs(vx(b)) * math.abs(b.nx)) + 100)
@@ -923,7 +929,7 @@ task BadGuy (life, objs, o, cls, uid) {
  toward_player=toward_player, set_action=set_action, set_dir=set_dir,
  enter=enter, die=die, active=active, held=held, run_dead_script=run_dead_script, grab_move=grab_move,
  kill_squished=kill_squished, on_ground_hit=on_ground_hit,
- bad_active_update=bad_active_update, bad_collision_solid=bad_collision_solid,
+ bad_active_update=bad_active_update, walk_active_update=walk_active_update, bad_collision_solid=bad_collision_solid,
  walk_initialize=walk_initialize, turn_around=turn_around, hits_ahead=hits_ahead,
  init=init, initialize=initialize, Phases=Phases, activate=activate, deactivate=deactivate,
  active_update=active_update, kill_fall=kill_fall, collision_solid=collision_solid,

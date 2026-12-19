@@ -35,6 +35,7 @@ the end of an animation), **action** (a change of action),
 | `Jumpy` (bad/jumpy.atm) | `b.ground_set` | control | `Phases`: `::dropped::` until `:landed`, then `::jumping::` (doc/badguy-labels.md) |
 | `Flying` (bad/flying.atm) | `b.puff_timer` | period | `Phases`: a loop of puffs, restarted by `:activated` (doc/badguy-labels.md) |
 | `Stalactite` (bad/stalactite.atm) | `b.st`, `b.shake_timer` | control, period | `Phases`: `::hanging::`, `::shaking::`, `::falling::`, `::squished::`; the collisions read the labels (doc/badguy-labels.md) |
+| `Bomb` (bad/bomb.atm) | `b.bomb` | control | `Phases`: `::walking::` until `:trigger`, then `::ticking::`; the collisions read the labels (doc/badguy-labels.md) |
 | `Player` (player.atm) | `dead` | control | the value of the update (9214998) |
 | `Player` | `second_growup_sound_timer` | period | no sounds (ab18395) |
 | C (tux.h, tux_vars.c) | the time of the steps, the frame pacing | period | in Atmos (`SP.time`, main.atm) (24a770b) |
@@ -57,7 +58,6 @@ the end of an animation), **action** (a change of action),
 | `b.on_ground`, `b.in_water`, `b.nx`, `b.ny`, `b.slope`, `b.glinting` | data | stay (what the collisions of this step say; the slope found by `might_fall`) |
 | (all the classes below) | | | wait for the events of labels in lang (`await t::lbl`); then the phases as labels of a task of the class (the author, 2026-12-17) |
 | `Iceblock`: `b.ice` (normal, flat, kicked, grabbed, waking), `b.flat_timer`, `b.nokick_timer`, `b.squishcount` | control, period | each state as a task; the timers as `SP.Wait` |
-| `Bomb`: `b.bomb` (normal, ticking) | control | the ticking phase as a task that ends in the explosion |
 
 ### The player (player.atm, tuxdraw.atm)
 

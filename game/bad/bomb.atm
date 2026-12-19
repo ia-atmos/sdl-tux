@@ -13,14 +13,10 @@ import math, bit
 set B.BADGUYS.mrbomb = [tag=:Bad.Walking.Bomb, name="mrbomb",
     sprite="images/creatures/mr_bomb/mr_bomb.sprite", walk_speed=80, max_drop=16, freezable=true]
 
-;; `:normal`, then `:ticking`
-var func B.init (b :Bad.Walking.Bomb) {
-    set b.bomb = :normal
-}
-
 ;; `MrBomb::trigger`: it ticks
 func trigger (b) {
-    set b.bomb = :ticking
+    val me = b.me
+    emit @me :trigger
     B.set_action(b, "ticking-" ++ B.face(b), 1)
     B.set_vx(b, 0)
     P.bounce()
@@ -42,24 +38,37 @@ var func B.kill_fall (b :Bad.Walking.Bomb) {
     }
 }
 
-;; `MrBomb::active_update`, and `update_ticking`
+;; `MrBomb::active_update`, by its phases: walking, until the player
+;; squishes it (`trigger`); then ticking (`update_ticking`), until it
+;; explodes
 var func B.active_update (b :Bad.Walking.Bomb) {
-    if b.bomb != :ticking {
-        super()
-        return nil
+    val me = b.me
+    emit @me :active_update
+}
+var task B.Phases (b :Bad.Walking.Bomb) {
+    ::walking::
+    watching :trigger {
+        loop {
+            await :active_update
+            B.walk_active_update(b)
+        }
     }
-    if b.on_ground {
-        B.set_vx(b, 0)
-    }
-    ifs {
-        SP.anim_done(b.anim) => B.kill_fall(b)
-        !B.held(b)           => O.physic_move(b.o)
+    ::ticking::
+    loop {
+        await :active_update
+        if b.on_ground {
+            B.set_vx(b, 0)
+        }
+        ifs {
+            SP.anim_done(b.anim) => B.kill_fall(b)
+            !B.held(b)           => O.physic_move(b.o)
+        }
     }
 }
 
 ;; `MrBomb::collision_solid`, while it ticks
 var func B.collision_solid (b :Bad.Walking.Bomb, bits, nx, ny) {
-    if b.bomb != :ticking {
+    if !(b.ph ?? ::ticking::) {
         super()
         return nil
     }
@@ -75,7 +84,7 @@ var func B.collision_solid (b :Bad.Walking.Bomb, bits, nx, ny) {
 ;; `MrBomb::collision`: while it ticks, a player or a badguy that it hits
 ;; as it moves makes it explode; grabbed, it is the player's
 var func B.collision (b :Bad.Walking.Bomb, other, bits) {
-    if b.bomb == :ticking {
+    if b.ph ?? ::ticking:: {
         val t = b.life.byid@other
         if (other == O.PLAYER) || (t && (t.kind == :badguy)) {
             if (B.vx(b) != 0) || (B.vy(b) != 0) {
@@ -89,7 +98,7 @@ var func B.collision (b :Bad.Walking.Bomb, other, bits) {
 
 ;; `MrBomb::collision_badguy`
 var func B.collision_badguy (b :Bad.Walking.Bomb, t, bits) {
-    if b.bomb != :normal => O.HIT.FORCE => super()
+    if !(b.ph ?? ::walking::) => O.HIT.FORCE => super()
 }
 
 ;; `MrBomb::collision_squished`
@@ -99,7 +108,7 @@ var func B.collision_squished (b :Bad.Walking.Bomb) {
         B.kill_fall(b)
         return true
     }
-    if b.bomb != :ticking {
+    if !(b.ph ?? ::ticking::) {
         trigger(b)
     }
     true
@@ -109,7 +118,7 @@ var func B.collision_squished (b :Bad.Walking.Bomb) {
 var func B.grab (b :Bad.Walking.Bomb, x, y, d) {
     val l = b.l
     set b.o.portable = false
-    if b.bomb == :ticking {
+    if b.ph ?? ::ticking:: {
         ;; it faces the other way than Tux, its loops continued
         val act = "ticking-" ++ B.face(b)
         set b.anim.name = act
