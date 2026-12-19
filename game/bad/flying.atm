@@ -14,7 +14,7 @@ set B.BADGUYS.flyingsnowball = [tag=:Bad.Flying, name="flyingsnowball",
 
 ;; `FlyingSnowBall::FlyingSnowBall`
 var func B.init (b :Bad.Flying) {
-    set b.elapsed, b.puff_timer = 0, SP.timer()
+    set b.elapsed = 0
     B.gravity(b, false)
 }
 
@@ -23,9 +23,10 @@ var func B.initialize (b :Bad.Flying) {
     B.set_action(b, B.face(b))
 }
 
-;; `FlyingSnowBall::activate`
+;; `FlyingSnowBall::activate`: the puffs start again (`Phases`)
 var func B.activate (b :Bad.Flying) {
-    SP.timer_start(b.puff_timer, `:number tr_randf(&tg_rand, 4.0f, 8.0f)`)
+    val me = b.me
+    emit @me :activated
 }
 
 ;; `FlyingSnowBall::active_update`
@@ -45,13 +46,29 @@ var func B.active_update (b :Bad.Flying) {
         B.set_dir(b, B.toward_player(b))
         B.set_action(b, B.face(b))
     }
-    ;; puffs of smoke
-    if SP.timer_check(b.puff_timer) {
-        val objs = b.objs
-        val px, py = R.middle_x(b.o.box), R.middle_y(b.o.box)
-        val sx = O.rand_f(-10.0, 10.0)
-        spawn @objs O.SpriteParticle("images/particles/smoke.sprite", "default", px, py, sx, 150, 0, 0, O.LAYER_OBJECTS - 1)
-        SP.timer_start(b.puff_timer, `:number tr_randf(&tg_rand, 4.0f, 8.0f)`)
+    val me = b.me
+    emit @me :active_update         ;; the puffs of smoke (`Phases`)
+}
+
+;; Its puffs of smoke: one every 4 to 8 s, from each activation, at the
+;; end of an update of the badguy
+var task B.Phases (b :Bad.Flying) {
+    await :activated
+    loop {
+        watching :activated {
+            loop {
+                val t = SP.timer()
+                SP.timer_start(t, `:number tr_randf(&tg_rand, 4.0f, 8.0f)`)
+                loop {
+                    await :active_update
+                    until SP.timer_check(t)
+                }
+                val objs = b.objs
+                val px, py = R.middle_x(b.o.box), R.middle_y(b.o.box)
+                val sx = O.rand_f(-10.0, 10.0)
+                spawn @objs O.SpriteParticle("images/particles/smoke.sprite", "default", px, py, sx, 150, 0, 0, O.LAYER_OBJECTS - 1)
+            }
+        }
     }
 }
 
