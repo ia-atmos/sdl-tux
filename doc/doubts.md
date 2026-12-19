@@ -111,3 +111,34 @@ and why.
 - **Why.** The camera is a function called by the life, at a fixed point
   of each step; a task of its own would change the order of the step.
   The `static` lives across lives, as in the original.
+
+## 9. Times checked at a point of an update (`rhythm-await`)
+
+- **What.** IDIOMS `rhythm-await` (MUST) asks for a rhythm in time as
+  `watching`/`await`, not arithmetic over the clock. The phases of the
+  badguys check their times with `SP.timer_check(t)` inside the stretch
+  that runs at each update of the badguy (the stalactite shakes 0.8 s,
+  the ice block lies flat 4 s, the squished badguy 2 s, the fading one,
+  the puffs of the flying snowball), as do the player and the blocks.
+- **Options.** (a) Keep the checks where the original checks its
+  `Timer`. (b) `watching SP.Wait(t)` around the stretch.
+- **Choice.** (a).
+- **Why.** `SP.Wait` ends at the `:update` of the step, before the
+  update of the badguy runs; the original checks in the middle of that
+  update, and what follows the check (the effects, the rest of the
+  update) must run there. (b) moves those effects out of the update.
+  The checks are written once, as `until SP.timer_check(t)` in the
+  loop of the stretch, which is the shape of `until-in-loop`.
+
+## 10. The camera's own `clamp` (`library-clamp-random`)
+
+- **What.** `camera.atm` has its own `clamp`; IDIOMS (SHOULD) asks for
+  `math.clamp`.
+- **Options.** (a) Keep it. (b) `math.clamp`.
+- **Choice.** (a).
+- **Why.** `math.clamp` raises when its minimum is larger than its
+  maximum, which the camera gives in a sector narrower or lower than
+  the screen (`w - cam.sw` below 0); the original's `math::clamp`
+  returns a bound there. The random numbers of the port (`rand_i`,
+  `rand_f`) stay the generators of libstdc++, not `math.random`, for the
+  same traces as the original.
