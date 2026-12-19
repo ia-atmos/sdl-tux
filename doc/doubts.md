@@ -58,3 +58,29 @@ and why.
 - **Why.** No solid hit reaches a jumpy in that step in any run (the
   73 runs are identical); a label for one step would add a phase that
   the original does not have.
+
+## 5. The ice block's squish count and its time before a kick
+
+- **What.** `b.squishcount` (ten squishes kill it) and `b.nokick_timer`
+  (a squish within 0.1 s of the one that flattened it does not kick it)
+  stay as fields, read by `collision_squished`.
+- **Options.** (a) Keep them. (b) The time before a kick as a phase of
+  the flat stretch (`::fresh::` for 0.1 s).
+- **Choice.** (a).
+- **Why.** The count is data. The timer outlives the flat phase in the
+  original: it is started only by a squish, not when the block is put
+  down flat, and a kick takes it (`Timer::check` stops it); a phase
+  inside the flat stretch would start again at each flat phase and
+  change when a squish kicks it. The runs do not reach the difference,
+  so (b) could pass the suite and still differ from the original.
+
+## 6. `can_break` of the ice block
+
+- **What.** `pub.can_break` (kicked or flat) is written at each change
+  of phase, and read by the blocks that it hits.
+- **Options.** (a) Keep it as a field that the badguy publishes. (b) The
+  blocks read `t.ph ?? ::kicked::` of an ice block.
+- **Choice.** (a).
+- **Why.** It is what the original's `can_break()` gives to any badguy
+  (a virtual method); (b) would make the blocks know the phases of one
+  class.

@@ -15,66 +15,112 @@ set B.BADGUYS.mriceblock = [tag=:Bad.Walking.Iceblock, name="mriceblock",
 set B.BADGUYS.smartblock = [tag=:Bad.Walking.Iceblock, name="smartblock",
     sprite="images/creatures/iceblock/smart_block.sprite", walk_speed=80, max_drop=16]
 
-;; `MrIceBlock::MrIceBlock`
+;; `MrIceBlock::MrIceBlock`: the squishes that it took, and the time
+;; before a squish kicks it (data of the original, see doc/doubts.md)
 var func B.init (b :Bad.Walking.Iceblock) {
-    set b.ice, b.squishcount = :normal, 0
-    set b.flat_timer, b.nokick_timer = SP.timer(), SP.timer()
+    set b.squishcount = 0
+    set b.nokick_timer = SP.timer()
 }
 
 ;; whether the player can grab it now (`is_portable`, not grabbed)
 func portable (b) {
-    set b.o.portable = (b.ice == :flat) && !B.held(b)
-    set b.me.can_break = (b.ice == :kicked) || (b.ice == :flat)     ;; `can_break`
+    set b.o.portable = (b.ph ?? ::flat::) && !B.held(b)
+    set b.me.can_break = (b.ph ?? ::kicked::) || (b.ph ?? ::flat::)     ;; `can_break`
 }
 
-;; `MrIceBlock::set_state`
-func state (b, st) {
-    if b.ice != st {
-        val d = B.face(b)
-        match st {
-            :normal => {
-                B.set_action(b, d, -1)
-                B.walk_initialize(b)
-            }
-            :flat => {
-                B.set_action(b, "flat-" ++ d, -1)
-                SP.timer_start(b.flat_timer, 4)
-            }
-            :kicked => {
-                B.set_vx(b, if b.dir == :left => -500 => 500)
-                B.set_action(b, "flat-" ++ d, -1)
-                ;; we should slide above 1 block holes now: the size of
-                ;; the box only (`m_bbox.set_size`), not of its
-                ;; destination, which the collisions keep
-                set b.o.box.w, b.o.box.h = 34.0, 31.8
-            }
-            :grabbed => set b.flat_timer.period = 0
-            :waking => {
-                set b.flat_timer.period = 0
-                B.set_action(b, "waking-" ++ d, 1)
-            }
+;; `MrIceBlock::set_state`: what changes at once when it enters a phase
+;; (the timer of the flat one is in `Phases`)
+func effects (b, to) {
+    val d = B.face(b)
+    match to {
+        ::normal:: => {
+            B.set_action(b, d, -1)
+            B.walk_initialize(b)
         }
-        set b.ice = st
+        ::stopped:: => B.set_action(b, "flat-" ++ d, -1)
+        ::kicked:: => {
+            B.set_vx(b, if b.dir == :left => -500 => 500)
+            B.set_action(b, "flat-" ++ d, -1)
+            ;; we should slide above 1 block holes now: the size of
+            ;; the box only (`m_bbox.set_size`), not of its
+            ;; destination, which the collisions keep
+            set b.o.box.w, b.o.box.h = 34.0, 31.8
+        }
+        ::waking:: => B.set_action(b, "waking-" ++ d, 1)
+        else => nil
+    }
+}
+
+;; `MrIceBlock::set_state` from its collisions: the phase `to` (a label of
+;; `Phases`), unless it is in it already
+func state (b, to) {
+    if !(b.ph ?? to) {
+        effects(b, to)
+        val me = b.me
+        emit @me :ice [to]
         portable(b)
     }
 }
 
-;; `MrIceBlock::active_update`
+;; `MrIceBlock::active_update`, by its phases (doc/badguy-labels.md):
+;; walking (`::normal::`); flat for 4 s, then waking, until its animation
+;; ends (`::stopped::`); held (`::grabbed::`); kicked. Its collisions
+;; move it from one to another (`state`, an event `:ice` with the label
+;; of the next phase).
 var func B.active_update (b :Bad.Walking.Iceblock) {
-    if (b.ice == :grabbed) || B.held(b) {
-        return nil
+    val me = b.me
+    emit @me :active_update
+}
+var task B.Phases (b :Bad.Walking.Iceblock) {
+    var ok, e = nil, nil
+    ::normal::
+    set ok, e = watching :ice {
+        loop {
+            await :active_update
+            B.walk_active_update(b)
+        }
     }
-    if (b.ice == :flat) && SP.timer_check(b.flat_timer) {
-        state(b, :waking)
+    goto e@0
+    ::stopped::
+    set ok, e = watching :ice {
+        ::flat::
+        do {
+            val t = SP.timer()
+            SP.timer_start(t, 4)
+            loop {
+                await :active_update
+                until SP.timer_check(t)
+                B.bad_active_update(b)
+            }
+        }
+        effects(b, ::waking::)
+        ::waking::
+        portable(b)
+        loop {
+            until SP.anim_done(b.anim)
+            B.bad_active_update(b)
+            await :active_update
+        }
     }
-    if (b.ice == :waking) && SP.anim_done(b.anim) {
-        state(b, :normal)
+    if ok {
+        ;; awake: it walks, from this update on
+        effects(b, ::normal::)
+        portable(b)
+        B.walk_active_update(b)
+        goto ::normal::
     }
-    if b.ice == :normal {
-        super()
-        return nil
+    goto e@0
+    ::grabbed::
+    set e = await :ice
+    goto e@0
+    ::kicked::
+    set ok, e = watching :ice {
+        loop {
+            await :active_update
+            B.bad_active_update(b)
+        }
     }
-    B.bad_active_update(b)
+    goto e@0
 }
 
 ;; `MrIceBlock::collision_solid`
@@ -83,9 +129,9 @@ var func B.collision_solid (b :Bad.Walking.Iceblock, bits, nx, ny) {
     if bit.and(bits, bit.or(O.HIT.TOP, O.HIT.BOTTOM)) != 0 {
         B.set_vy(b, 0)
     }
-    match b.ice {
-        :normal => super()
-        :kicked => {
+    ifs {
+        b.ph ?? ::normal:: => super()
+        b.ph ?? ::kicked:: => {
             if bit.and(bits, bit.or(O.HIT.LEFT, O.HIT.RIGHT)) != 0 {
                 if ((bit.and(bits, O.HIT.RIGHT) != 0) && (b.dir == :right)) ||
                    ((bit.and(bits, O.HIT.LEFT) != 0) && (b.dir == :left))
@@ -96,26 +142,25 @@ var func B.collision_solid (b :Bad.Walking.Iceblock, bits, nx, ny) {
             }
             B.set_action(b, "flat-" ++ B.face(b), -1)
             if math.abs(B.vx(b)) < (b.walk_speed * 1.5) {
-                state(b, :normal)
+                state(b, ::normal::)
             }
         }
-        :grabbed => nil
+        b.ph ?? ::grabbed:: => nil
         else => B.set_vx(b, 0)       ;; flat, waking
     }
 }
 
 ;; `MrIceBlock::collision`: grabbed, it is the player's
 var func B.collision (b :Bad.Walking.Iceblock, other, bits) {
-    if b.ice == :grabbed => O.HIT.FORCE => super()
+    if b.ph ?? ::grabbed:: => O.HIT.FORCE => super()
 }
 
 ;; `MrIceBlock::collision_badguy`: flat, it stops them; kicked, it kills
 ;; them
 var func B.collision_badguy (b :Bad.Walking.Iceblock, t, bits) {
-    match b.ice {
-        :flat   => O.HIT.FORCE
-        :waking => O.HIT.FORCE
-        :kicked => {
+    ifs {
+        b.ph ?? ::stopped:: => O.HIT.FORCE        ;; flat, waking
+        b.ph ?? ::kicked:: => {
             emit @t :kill_fall
             O.HIT.FORCE
         }
@@ -131,7 +176,7 @@ var func B.collision_squished (b :Bad.Walking.Iceblock) {
         return true
     }
     ifs {
-        (b.ice == :kicked) || (b.ice == :normal) => {
+        (b.ph ?? ::kicked::) || (b.ph ?? ::normal::) => {
             set b.squishcount += 1
             if b.squishcount >= 10 {
                 B.kill_fall(b)
@@ -139,13 +184,13 @@ var func B.collision_squished (b :Bad.Walking.Iceblock) {
             }
             B.set_vx(b, 0)
             B.set_vy(b, 0)
-            state(b, :flat)
+            state(b, ::stopped::)
             SP.timer_start(b.nokick_timer, 0.1)
         }
-        (b.ice == :flat) || (b.ice == :waking) => {
+        b.ph ?? ::stopped:: => {                  ;; flat, waking
             B.set_dir(b, if P.p.o.box.x < b.o.box.x => :right => :left)
             if SP.timer_check(b.nokick_timer) {
-                state(b, :kicked)
+                state(b, ::kicked::)
             }
         }
         else => nil
@@ -156,17 +201,17 @@ var func B.collision_squished (b :Bad.Walking.Iceblock) {
 
 ;; `MrIceBlock::collision_player`: flat, kicked from a side
 var func B.collision_player (b :Bad.Walking.Iceblock, bits) {
-    if ((b.ice == :waking) || (b.ice == :flat)) && B.active(b.me) {
+    if (b.ph ?? ::stopped::) && B.active(b.me) {
         if bit.and(bits, O.HIT.LEFT) != 0 {
             B.set_dir(b, :right)
             P.kick()
-            state(b, :kicked)
+            state(b, ::kicked::)
             return O.HIT.FORCE
         }
         if bit.and(bits, O.HIT.RIGHT) != 0 {
             B.set_dir(b, :left)
             P.kick()
-            state(b, :kicked)
+            state(b, ::kicked::)
             return O.HIT.FORCE
         }
     }
@@ -178,7 +223,7 @@ var func B.grab (b :Bad.Walking.Iceblock, x, y, d) {
     B.grab_move(b, x, y)
     B.set_dir(b, d)
     B.set_action(b, "flat-" ++ B.face(b), -1)
-    state(b, :grabbed)
+    state(b, ::grabbed::)
     B.colgroup(b, O.COL.DISABLED)
     portable(b)
 }
@@ -189,10 +234,10 @@ var func B.ungrab (b :Bad.Walking.Iceblock, d) {
         d == :up => {
             B.set_vy(b, -500)
             if math.abs(P.vx()) < 1.0 {
-                state(b, :flat)
+                state(b, ::stopped::)
             } else {
                 B.set_dir(b, if B.vx(b) > 0 => :right => :left)
-                state(b, :kicked)
+                state(b, ::kicked::)
             }
         }
         d == :down => {
@@ -200,11 +245,11 @@ var func B.ungrab (b :Bad.Walking.Iceblock, d) {
             if CO.free_of_statics(R.moved(b.o.box, 0, 32), b.o, false, CO.TILE_SOLID) {
                 B.set_vy(b, 500)
             }
-            state(b, :flat)
+            state(b, ::stopped::)
         }
         else => {
             B.set_dir(b, d)
-            state(b, :kicked)
+            state(b, ::kicked::)
         }
     }
     B.colgroup(b, O.COL.MOVING)

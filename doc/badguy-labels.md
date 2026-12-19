@@ -202,29 +202,38 @@ var task Phases (b :Bad.Walking.Bomb) {
 | kicked | squished | flat |
 
 The ice block changes phase from its collisions, at once (the original's
-`MrIceBlock::set_state`, with its effects: the action, the timer, the
-size), and from its update. Each change is an event at the badguy
-(`:ice [phase]`) that `Phases` takes: the phases are a loop where each
-one watches the events that leave it, and the next one is the value of
-the event.
+`MrIceBlock::set_state`, with its effects: the action, the size), and
+from its update (flat to waking to walking). A change from a collision
+is an order at the badguy, `:ice [to]`, whose value is the label of the
+next phase (`::kicked::`); the phase watches `:ice` and jumps there
+(`goto`). Its transitions are a graph (flat, held and kicked reach each
+other both ways), which `goto` writes with no state field and no `match`
+over the next phase.
 
 ```
 var task Phases (b :Bad.Walking.Iceblock) {
-    var next = :walking          ;; the value of the event that left the last phase
-    loop {
-        set next = match next {
-            :walking => ::walking:: watching :ice { loop { await :active_update ; ... } }
-            :flat    => ::flat::    watching :ice { loop { await :active_update ; ... } }
-            ...
-        }
+    var ok, e = nil, nil
+    ::normal::
+    set ok, e = watching :ice { loop { await :active_update ; ... } }
+    goto e@0                                   ;; ::stopped::
+    ::stopped::
+    set ok, e = watching :ice {                ;; ::kicked::, ::grabbed::
+        ::flat::   ...                         ;; 4 s
+        ::waking:: ...                         ;; until its animation ends
     }
+    if ok { ... ; goto ::normal:: }            ;; awake: it walks in this update
+    goto e@0
+    ::grabbed::
+    set e = await :ice                         ;; ::stopped::, ::kicked::
+    goto e@0
+    ::kicked::
+    set ok, e = watching :ice { loop { await :active_update ; ... } }
+    goto e@0                                   ;; ::normal::, ::stopped::
 }
+;; state(b, ::kicked::): the effects, then emit @me :ice [::kicked::]
 ```
 
-This one keeps a `match` over the next phase, the value of the event
-that ended the last one: its transitions are a graph (flat, held and
-kicked reach each other in both ways), not a nesting. See doubt 5 in
-`doc/doubts.md`.
+Done in the general review (see the log of `game/bad/iceblock.atm`).
 
 ## What the collision methods become
 
