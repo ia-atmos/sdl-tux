@@ -10,7 +10,7 @@ set B.BADGUYS.jumpy = [tag=:Bad.Jumpy, name="jumpy",
 
 ;; `Jumpy::Jumpy`
 var func B.init (b :Bad.Jumpy) {
-    set b.ground_y, b.ground_set = 0, false
+    set b.ground_y = 0
     B.set_action(b, B.face(b) ++ "-middle")
 }
 
@@ -19,7 +19,8 @@ func hit (b, bits, nx, ny) {
     ifs {
         bit.and(bits, O.HIT.BOTTOM) != 0 => {
             set b.ground_y = b.o.box.y
-            set b.ground_set = true
+            val me = b.me
+            emit @me :landed
             ;; `STATE_ACTIVE`: active (killed, it falls with no jump)
             B.set_vy(b, if B.active(b.me) => -600 => 0)
             B.on_ground_hit(b, bits, nx, ny)
@@ -29,23 +30,40 @@ func hit (b, bits, nx, ny) {
     O.HIT.CONTINUE
 }
 
-;; `Jumpy::active_update`
+;; `Jumpy::active_update`, by its phases: dropped, until it lands the
+;; first time; then it jumps at each landing (`hit`), its action by its
+;; height over the ground
 var func B.active_update (b :Bad.Jumpy) {
-    super()
+    val me = b.me
+    emit @me :active_update
+}
+;; it moves, as a `BadGuy`, and faces the player: the name of its direction
+func moved_facing (b) {
+    B.bad_active_update(b)
     if P.is_alive() {
         B.set_dir(b, B.toward_player(b))
     }
-    val d = B.face(b)
-    if !b.ground_set {
-        B.set_action(b, "editor-" ++ d)
-        return nil
+    B.face(b)
+}
+var task B.Phases (b :Bad.Jumpy) {
+    ::dropped::
+    watching :landed {
+        loop {
+            await :active_update
+            B.set_action(b, "editor-" ++ moved_facing(b))
+        }
     }
-    val y = b.o.box.y
-    ifs {
-        y > b.ground_y => B.set_action(b, d ++ "-down")
-        y < (b.ground_y - 4) => B.set_action(b, d ++ "-up")
-        (y >= (b.ground_y - 4)) && (y < (b.ground_y - 2)) => B.set_action(b, d ++ "-middle")
-        else => B.set_action(b, d ++ "-down")
+    ::jumping::
+    loop {
+        await :active_update
+        val d = moved_facing(b)
+        val y = b.o.box.y
+        ifs {
+            y > b.ground_y => B.set_action(b, d ++ "-down")
+            y < (b.ground_y - 4) => B.set_action(b, d ++ "-up")
+            (y >= (b.ground_y - 4)) && (y < (b.ground_y - 2)) => B.set_action(b, d ++ "-middle")
+            else => B.set_action(b, d ++ "-down")
+        }
     }
 }
 

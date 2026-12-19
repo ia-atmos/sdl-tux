@@ -407,10 +407,11 @@ var func deactivate (b :Bad) {
     nil
 }
 
-;; The phases of a class, as a task that lives with the badguy, each
-;; phase a label (`::sleeping::`); the class tells it of its update by an
-;; event (`:active_update`, from its clause of `active_update`). A class
-;; with no phases has none.
+;; The phases of a class (doc/badguy-labels.md, section 2), as a task
+;; that lives with the badguy (`b.ph`), each phase a label
+;; (`::sleeping::`), read by the others as `b.ph ?? ::sleeping::`; the
+;; class tells it of its update by an event (`:active_update`, from its
+;; clause of `active_update`). A class with no phases has none.
 var task Phases (b :Bad) {
     await :never
 }
@@ -791,14 +792,14 @@ task BadGuy (life, objs, o, cls, uid) {
     ;; for the trace
     set ob.uid, ob.cls, ob.state, ob.left = uid, name, BG.INIT, b.dir == :left
     init(b)
+    ;; the phases of its class, read by their labels (`b.ph ?? ::x::`)
+    pin ph = spawn Phases(b)
+    set b.ph = ph
 
     par :any {
         ;; out of the sector, not held: gone (`BadGuy::update`)
         await :update -> filter(\{ out(b) && !held(b) })
         run_dead_script(b)
-    } with {
-        await Phases(b)
-        await :never            ;; the last phase lasts
     } with {
         await Dizzy(b)          ;; before the phases, at each update
     } with {
