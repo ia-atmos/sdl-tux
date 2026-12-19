@@ -142,3 +142,17 @@ and why.
   returns a bound there. The random numbers of the port (`rand_i`,
   `rand_f`) stay the generators of libstdc++, not `math.random`, for the
   same traces as the original.
+
+## 11. Language: a label after a declaration (sent to `atmos`)
+
+- **What.** A label may not follow a declaration in its block. In
+  `BadGuy`, a kill must mark `::dying::` at once and keep its value for
+  the next update: `val e = await <:squish || :fall || :gone>` then
+  `::dying::` is refused, so two branches await the same event, one for
+  the label and one for the value (`game/badguy.atm`, `::alive::`).
+- **Options.** (a) The two branches. (b) The value in a field of the
+  badguy, set by the kill. (c) A change in the language.
+- **Choice.** (a), worked around; (c) reported.
+- **Why.** (b) is a field that says what comes next (`field-is-data`).
+  A proposal: allow a label after a `val` whose name the stretch after
+  the label uses, when no `goto` reaches the label from outside.
