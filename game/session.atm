@@ -785,6 +785,22 @@ task PlayerHooks (life, trigger) {
 ;; `cont` is true when the life starts in the middle of a step, at the
 ;; restart of the level after a death (`check_end_conditions`). It gives
 ;; :restart at a death, and :won at the end of the level.
+;; The start of a step (`:step`, with the keys of its input): its time,
+;; and the controller of Tux
+func begin (e) {
+    SP.step_begin()
+    K.update(P.ctl)
+    loop _,k in e {
+        if k ?? :table {
+            K.set_control(P.ctl, k@0, k@1 != 0)
+        }
+    }
+}
+task Step () {
+    val e = await :step
+    begin(e)
+}
+
 task Life (lvl, ts, cont, n) {
     ;; the sector, with the attributes of its tiles
     CO.reset(ts.max + 1)
@@ -943,15 +959,6 @@ task Life (lvl, ts, cont, n) {
     }
 
     ;; the steps: `GameSession::update`
-    val func begin (e) {
-        SP.step_begin()
-        K.update(P.ctl)
-        loop _,k in e {
-            if k ?? :table {
-                K.set_control(P.ctl, k@0, k@1 != 0)
-            }
-        }
-    }
     ;; a step; whether Tux is dead (`m_dead`); `alone`, Tux was stopped in
     ;; the end sequence, and only the sequence moves
     val func update (alone) {
@@ -990,7 +997,7 @@ task Life (lvl, ts, cont, n) {
 
     ;; a life restarted after a death starts in the step of the death
     if !cont {
-        begin(await :step)
+        await Step()
     }
 
     ;; the steps, until Tux dies, or the end sequence starts
@@ -1005,7 +1012,11 @@ task Life (lvl, ts, cont, n) {
         val later, st = watching :step {
             await :player -> filter(seq(SEQ.STOPTUX))
         }
-        begin(if later => await :step => st)
+        if later {
+            await Step()
+        } else {
+            begin(st)
+        }
         [w, now || later]
     } with {
         loop on :player -> filter(seq(SEQ.FIREWORKS)) {
@@ -1014,7 +1025,7 @@ task Life (lvl, ts, cont, n) {
     } with {
         loop {
             val dead = update(false)
-            begin(await :step)
+            await Step()
             until dead
         }
         return :restart
@@ -1036,20 +1047,20 @@ task Life (lvl, ts, cont, n) {
                     await walker
                 }
                 if done {
-                    begin(await :step)
+                    await Step()
                     update(true)
                     return :won
                 }
                 st
             } with {
                 await walker
-                begin(await :step)
+                await Step()
                 update(false)
                 return :won
             } with {
                 loop {
                     update(false)
-                    begin(await :step)
+                    await Step()
                 }
             }
             begin(next)
@@ -1057,11 +1068,11 @@ task Life (lvl, ts, cont, n) {
         ;; stopped: only the sequence moves
         par :any {
             await walker
-            begin(await :step)
+            await Step()
         } with {
             loop {
                 update(true)
-                begin(await :step)
+                await Step()
             }
         }
         update(true)
@@ -1076,7 +1087,8 @@ task Session (path) {
     var n = 0           ;; the number of the life
     loop {
         set n += 1
-        until (await Life(lvl, ts, n > 1, n)) == :won
+        val r = await Life(lvl, ts, n > 1, n)
+        until r == :won
     }
 }
 
