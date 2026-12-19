@@ -811,13 +811,10 @@ task BadGuy (life, objs, o, cls, uid) {
     } with {
         ::alive::
         val how = par :any {
-            ;; killed, or exploded, during a step: not active at once
-            await <:squish || :fall || :gone>
-            ::dying::
-            await :never
-        } with {
-            ;; and the next phase from the next update on
+            ;; killed, or exploded, during a step: not active at once, and
+            ;; the next phase from the next update on
             val e = await <:squish || :fall || :gone>
+            ::dying::
             await :update
             e
         } with {

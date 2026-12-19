@@ -156,3 +156,6 @@ and why.
 - **Why.** (b) is a field that says what comes next (`field-is-data`).
   A proposal: allow a label after a `val` whose name the stretch after
   the label uses, when no `goto` reaches the label from outside.
+- **Done.** lang G17 (3ac27798): a label after a declaration that no
+  `goto` reaches is no error. The two branches fold into one, `val e =
+  await ...` then `::dying::` (lang pinned at ba98ce3f).
