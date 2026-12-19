@@ -2,7 +2,7 @@
 ;; actions, and their animation, which ends some behaviors in the original
 ;; (`Sprite::animation_done`); and the timers of the original.
 
-import string, math
+import string, math, is
 
 val D = import "data.atm"
 val data = D.data
@@ -75,13 +75,13 @@ func sprite_box (path, action) {
     val spr = sprites@(data.hash(p))
     var act
     loop _,a in spr {
-        if (a ?? :table) && (tag(a) == :action) && (a.name ?? action) {
+        if (a ?? :table) && (tag(a) == :action) && is.deep(a.name, action) {
             set act = a
         }
     }
     if act && !act.hitbox && act.mirror_action {
         loop _,a in spr {
-            if (a ?? :table) && (tag(a) == :action) && (a.name ?? act.mirror_action) {
+            if (a ?? :table) && (tag(a) == :action) && is.deep(a.name, act.mirror_action) {
                 set act = a
             }
         }
@@ -111,7 +111,7 @@ func sprite_hitbox (path, action) {
             if (action == nil) && (act == nil) {
                 set act = a
             }
-            if a.name ?? (action || "default") {
+            if is.deep(a.name, action || "default") {
                 set act = a
             }
         }
@@ -119,7 +119,7 @@ func sprite_hitbox (path, action) {
     ;; a mirror action has the hitbox of the other, if not its own
     if act && !act.hitbox && act.mirror_action {
         loop _,a in spr {
-            if (a ?? :table) && (tag(a) == :action) && (a.name ?? act.mirror_action) {
+            if (a ?? :table) && (tag(a) == :action) && is.deep(a.name, act.mirror_action) {
                 set act = a
             }
         }
@@ -145,7 +145,7 @@ func sprite_action (path, name) {
     val spr = sprites@(data.hash(p))
     var act
     loop _,a in spr {
-        if (a ?? :table) && (tag(a) == :action) && (a.name ?? name) {
+        if (a ?? :table) && (tag(a) == :action) && is.deep(a.name, name) {
             set act = a
         }
     }
@@ -155,7 +155,7 @@ func sprite_action (path, name) {
     var imgs = act.images
     if act.mirror_action {
         loop _,a in spr {
-            if (a ?? :table) && (tag(a) == :action) && (a.name ?? act.mirror_action) {
+            if (a ?? :table) && (tag(a) == :action) && is.deep(a.name, act.mirror_action) {
                 set imgs = a.images
             }
         }

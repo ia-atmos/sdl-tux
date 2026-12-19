@@ -9,7 +9,7 @@
 ;;
 ;;      :stepped
 
-import math, string, to, vector, bit
+import math, string, to, vector, bit, is
 
 val data   = (import "data.atm").data
 val script = (import "script.atm").script
@@ -397,12 +397,12 @@ task BonusBlock (life, objs, scripts, env, x, y, o) {
     ;; `BonusBlock::try_open`: it gives what it has, and bounces; gives true
     ;; when it is empty
     val func open () {
-        match o.contents {
-            ("coin") => {
+        ifs {
+            is.deep(o.contents, "coin") => {
                 spawn @objs O.BouncyCoin(x, b.o.box.y, true, "images/objects/coin/coin.sprite")
                 set O.status.coins = math.min(O.status.coins + 1, 9999)
             }
-            ("script") => nil
+            is.deep(o.contents, "script") => nil
             else => {
                 val bonus = GROWS@(data.key(o.contents))
                 if bonus {
@@ -577,7 +577,7 @@ func brick_of_level (o) {
 ;; A brick of a tile, as its data gives it.
 func brick_of_tile (d) {
     val spr = tile_field(d, "sprite")
-    [breakable=(tile_field(d, "breakable") !? ("#f")),
+    [breakable=!is.deep(tile_field(d, "breakable"), "#f"),
      sprite=spr || "images/objects/bonus_block/brick.sprite", h=if spr => 32.1 => 32]
 }
 
@@ -854,7 +854,7 @@ task Life (lvl, ts, cont, n) {
     var x, y
     var init
     loop _,s in lvl {
-        if (s ?? :table) && (tag(s) == :sector) && (s.name ?? ("main")) {
+        if (s ?? :table) && (tag(s) == :sector) && is.deep(s.name, "main") {
             set init = s.init_script
             loop k,o in s {
                 if (k ?? :number) && (o ?? :table) {
@@ -862,7 +862,7 @@ task Life (lvl, ts, cont, n) {
                         val ox, oy = O.map_offset(s, o)
                         CO.map(o.width, o.height, CO.runs(o.tiles, o.width * o.height), ox * 1.0, oy * 1.0)
                     }
-                    if (tag(o) == :spawnpoint) && (o.name ?? ("main")) {
+                    if (tag(o) == :spawnpoint) && is.deep(o.name, "main") {
                         set x, y = o.x, o.y
                     }
                     if B.BADGUYS@(tag(o)) {
@@ -891,10 +891,10 @@ task Life (lvl, ts, cont, n) {
                 if (id < CO.sec.count) && ts.objs@id {
                     set m.tiles@((my * m.w) + mx) = 0
                     val tx, ty = CO.tile_x(m, mx), CO.tile_y(m, my)
-                    match ts.objs@id@0 {
-                        ("coin")       => spawn @objs Coin(life, objs, tx, ty)
-                        ("bonusblock") => spawn @objs BonusBlock(life, objs, scripts, env, tx, ty, bonus_of_tile(ts.objs@id@1))
-                        ("brick")      => spawn @objs Brick(life, objs, tx, ty, brick_of_tile(ts.objs@id@1))
+                    match to.tag(ts.objs@id@0, :name) {
+                        :coin        => spawn @objs Coin(life, objs, tx, ty)
+                        :bonusblock  => spawn @objs BonusBlock(life, objs, scripts, env, tx, ty, bonus_of_tile(ts.objs@id@1))
+                        :brick       => spawn @objs Brick(life, objs, tx, ty, brick_of_tile(ts.objs@id@1))
                     }
                 }
             }

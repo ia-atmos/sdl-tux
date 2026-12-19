@@ -71,16 +71,17 @@ pin session = spawn Session(path)
 ;; test mode, one step per frame.
 val SPS = 1.0 / (1000.0 / 15.0)
 var elapsed = 0.0
-loop e on :frame {
-    var n = 1
-    if !sdl.testing() {
-        set elapsed = math.min(elapsed + (e.us / 1000000.0), 4 * SPS)
-        set n = math.floor(elapsed / SPS)
-        set elapsed = elapsed - (n * SPS)
+watching session {          ;; until the end of the session
+    loop e on :frame {
+        var n = 1
+        if !sdl.testing() {
+            set elapsed = math.min(elapsed + (e.us / 1000000.0), 4 * SPS)
+            set n = math.floor(elapsed / SPS)
+            set elapsed = elapsed - (n * SPS)
+        }
+        loop in n {
+            emit :step (input.keys)
+            set input.keys = []
+        }
     }
-    loop in n {
-        emit :step (input.keys)
-        set input.keys = []
-    }
-    until session ?? :xtask.dead
 }

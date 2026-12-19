@@ -31,7 +31,7 @@
 ;; as an error ends its thread in the original, and is reported on the
 ;; standard error.
 
-import string, to, vector, bit
+import string, to, vector, bit, is
 
 val SP = import "sprites.atm"
 
@@ -114,8 +114,8 @@ func script.eval (env, e) {
                     val a = script.eval(env, e@2)
                     val b = script.eval(env, e@3)
                     match op {
-                        :eq   => a ?? b
-                        :ne   => a !? b
+                        :eq   => is.deep(a, b)
+                        :ne   => !is.deep(a, b)
                         :lt   => a <  b
                         :gt   => a >  b
                         :le   => a <= b

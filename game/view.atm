@@ -8,7 +8,7 @@
 ;; The images come from the data of the official game:
 ;; $TUX_ASSETS (default: ../official/supertux/data).
 
-import math, os, vector
+import math, os, vector, is, to
 
 val data       = (import "data.atm").data
 val map_offset = (import "object.atm").map_offset
@@ -109,13 +109,13 @@ func view.sprite (dir, file, d) {
                 a.mirror_action => TS.mirror(d, act, a.mirror_action)
                 a.clone_action  => TS.clone(d, act, a.clone_action)
                 imgs => {
-                    val is = []
+                    val imgs_ = []
                     loop _,f in imgs {
                         val img = view.image(dir ++ f)
                         val w, h = view.size(img)
-                        set is@+ = [img=img, w=w, h=h]
+                        set imgs_@+ = [img=img, w=w, h=h]
                     }
-                    TS.images(act, is)
+                    TS.images(act, imgs_)
                 }
             }
         }
@@ -179,12 +179,12 @@ func view.build (sec, strf) {
                     }
                     val main = img(o.image || "images/background/misc/transparent_up.png")
                     val top, bot = img(o.image_top), img(o.image_bottom)
-                    val al = match o.alignment {
-                        ("left")   => DR.ALIGN.LEFT
-                        ("right")  => DR.ALIGN.RIGHT
-                        ("top")    => DR.ALIGN.TOP
-                        ("bottom") => DR.ALIGN.BOTTOM
-                        else       => DR.ALIGN.NONE
+                    val al = match (o.alignment && to.tag(o.alignment, :name)) {
+                        :left    => DR.ALIGN.LEFT
+                        :right   => DR.ALIGN.RIGHT
+                        :top     => DR.ALIGN.TOP
+                        :bottom  => DR.ALIGN.BOTTOM
+                        else     => DR.ALIGN.NONE
                     }
                     val z = o.z_pos || -300
                     val spx = o.speed_x || o.speed || 0.5
@@ -206,11 +206,11 @@ func view.build (sec, strf) {
                 :gradient => {
                     val t0, t1, t2, t3 = view.color(o.top_color, 0)
                     val b0, b1, b2, b3 = view.color(o.bottom_color, 0)
-                    val dir = match o.direction {
-                        ("horizontal")        => DR.GRADIENT.HORIZONTAL
-                        ("horizontal_sector") => DR.GRADIENT.HORIZONTAL_SECTOR
-                        ("vertical_sector")   => DR.GRADIENT.VERTICAL_SECTOR
-                        else                  => DR.GRADIENT.VERTICAL
+                    val dir = match (o.direction && to.tag(o.direction, :name)) {
+                        :horizontal         => DR.GRADIENT.HORIZONTAL
+                        :horizontal_sector  => DR.GRADIENT.HORIZONTAL_SECTOR
+                        :vertical_sector    => DR.GRADIENT.VERTICAL_SECTOR
+                        else                => DR.GRADIENT.VERTICAL
                     }
                     DR.gradient([t0 * 1.0, t1 * 1.0, t2 * 1.0, t3 * 1.0], [b0 * 1.0, b1 * 1.0, b2 * 1.0, b3 * 1.0],
                                 dir, math.floor(o.z_pos || -300))
@@ -232,7 +232,7 @@ task View (path) {
     pin strf = data.load("/images/tiles.strf")
     var sec
     loop _,s in lvl {
-        if (s ?? :table) && (tag(s) == :sector) && (s.name ?? ("main")) {
+        if (s ?? :table) && (tag(s) == :sector) && is.deep(s.name, "main") {
             set sec = s
         }
     }

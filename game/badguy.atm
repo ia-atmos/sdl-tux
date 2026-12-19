@@ -25,7 +25,7 @@
 ;; Not done yet: frozen and burning badguys (ice and fire bullets), wind,
 ;; ice physics on ice tiles, and the dead script.
 
-import math, to, bit
+import math, to, bit, is
 
 val D = import "data.atm"
 val P = import "player.atm"
@@ -223,7 +223,7 @@ func set_action (b, act, loops) {
         return nil              ;; no such action: no change
     }
     val l, lp = b.l, loops || -1
-    if (b.anim.act == nil) || (b.anim.name !? act) {
+    if (b.anim.act == nil) || !is.deep(b.anim.name, act) {
         SP.anim_set(b.anim, b.sprite, act, lp)
         set b.anim.name = act
     }
@@ -792,7 +792,6 @@ task BadGuy (life, objs, o, cls, uid) {
     set ob.uid, ob.cls, ob.state, ob.left = uid, name, BG.INIT, b.dir == :left
     init(b)
 
-    ::life::
     par :any {
         ;; out of the sector, not held: gone (`BadGuy::update`)
         await :update -> filter(\{ out(b) && !held(b) })
@@ -823,7 +822,6 @@ task BadGuy (life, objs, o, cls, uid) {
             }
             ::awake::
             loop {
-                ::shown::
                 par :any {
                     await Animated(b)
                 } with {
@@ -852,11 +850,9 @@ task BadGuy (life, objs, o, cls, uid) {
                 }
             }
         }
-        ::dead::
         par :any {
             await Animated(b)
         } with {
-            ::killed::
             if how ?? :squish {
                 ;; squished for its time, then it fades from its alpha
                 ::squished::
@@ -867,7 +863,6 @@ task BadGuy (life, objs, o, cls, uid) {
                     set b.on_ground = false
                     await :update
                 }
-                ::lain::
                 if b.alpha > 0 {
                     ::fading::
                     val t2 = enter(b, BG.FADING)
@@ -883,7 +878,6 @@ task BadGuy (life, objs, o, cls, uid) {
                     }
                 }
             } else {
-                ::fell::
                 if how ?? :fall {
                     ::falling::
                     loop {
