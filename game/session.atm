@@ -9,7 +9,7 @@
 ;;
 ;;      :stepped
 
-import math, string, to, vector, bit, is
+import math, string, to, vector, bit
 
 val data   = (import "data.atm").data
 val script = (import "script.atm").script
@@ -54,7 +54,7 @@ task Coin (life, objs, x, y) {
         O.obj_del(ob)
         O.look_del(l)
     }
-    await :hit -> filter \{ (it@0 == O.PLAYER) && O.touches_player(ob, -0.1) }
+    await :hit until (it@0 == O.PLAYER) && O.touches_player(ob, -0.1)
     set O.status.coins = math.min(O.status.coins + 1, 9999)
     spawn @objs O.BouncyCoin(ob.box.x, ob.box.y, false, sprite)
 }
@@ -163,7 +163,7 @@ func block_empty (b) {
 ;; touches it.
 task Bouncing (life, b, y0, breaks) {
     par :any {
-        loop e on :hit -> filter \{ it@0 != O.PLAYER } {
+        loop e on :hit until it@0 != O.PLAYER {
             block_other(life, b, e@0, e@1)
         }
     } with {
@@ -397,12 +397,12 @@ task BonusBlock (life, objs, scripts, env, x, y, o) {
     ;; `BonusBlock::try_open`: it gives what it has, and bounces; gives true
     ;; when it is empty
     val func open () {
-        ifs {
-            is.deep(o.contents, "coin") => {
+        match data.key(o.contents) {
+            :coin => {
                 spawn @objs O.BouncyCoin(x, b.o.box.y, true, "images/objects/coin/coin.sprite")
                 set O.status.coins = math.min(O.status.coins + 1, 9999)
             }
-            is.deep(o.contents, "script") => nil
+            :script => nil
             else => {
                 val bonus = GROWS@(data.key(o.contents))
                 if bonus {
@@ -457,7 +457,7 @@ task BonusBlock (life, objs, scripts, env, x, y, o) {
             }
         }
         ;; empty, it is only shaken
-        loop e on :explode -> filter \{ it@0 <= 100 } {
+        loop e on :explode until it@0 <= 100 {
             block_bounce(b, e@1, false)
         }
     } with {
@@ -577,7 +577,7 @@ func brick_of_level (o) {
 ;; A brick of a tile, as its data gives it.
 func brick_of_tile (d) {
     val spr = tile_field(d, "sprite")
-    [breakable=!is.deep(tile_field(d, "breakable"), "#f"),
+    [breakable=(tile_field(d, "breakable") !? ("#f")),
      sprite=spr || "images/objects/bonus_block/brick.sprite", h=if spr => 32.1 => 32]
 }
 
@@ -631,7 +631,7 @@ pin TUX = [
 ;; it in the collisions of a step (`Touched`), and stops touching it at the
 ;; update of a step with no collision since the update before (`Left`).
 task Touched () {
-    await :hit -> filter \{ it@0 == O.PLAYER }
+    await :hit until it@0 == O.PLAYER
 }
 task Left () {
     loop {
@@ -870,7 +870,7 @@ task Life (lvl, ts, cont, n) {
     var x, y
     var init
     loop _,s in lvl {
-        if (s ?? :table) && (tag(s) == :sector) && is.deep(s.name, "main") {
+        if (s ?? :table) && (tag(s) == :sector) && (data.key(s.name) == :main) {
             set init = s.init_script
             loop k,o in s {
                 if (k ?? :number) && (o ?? :table) {
@@ -878,7 +878,7 @@ task Life (lvl, ts, cont, n) {
                         val ox, oy = O.map_offset(s, o)
                         CO.map(o.width, o.height, CO.runs(o.tiles, o.width * o.height), ox * 1.0, oy * 1.0)
                     }
-                    if (tag(o) == :spawnpoint) && is.deep(o.name, "main") {
+                    if (tag(o) == :spawnpoint) && (data.key(o.name) == :main) {
                         set x, y = o.x, o.y
                     }
                     if B.BADGUYS@(tag(o)) {
@@ -988,12 +988,6 @@ task Life (lvl, ts, cont, n) {
     ;; sequence, and `stoptux` stops Tux in it. As `check_end_conditions`,
     ;; the life goes from one phase to the next at the start of the next
     ;; step.
-    val func seq (s) {
-        \{ (it@0 == :sequence) && (it@1 == s) }
-    }
-    val func seqs (a, b) {
-        \{ (it@0 == :sequence) && ((it@1 == a) || (it@1 == b)) }
-    }
 
     ;; a life restarted after a death starts in the step of the death
     if !cont {
@@ -1002,7 +996,7 @@ task Life (lvl, ts, cont, n) {
 
     ;; the steps, until Tux dies, or the end sequence starts
     val start = par :any {
-        val e = await :player -> filter(seqs(SEQ.END, SEQ.STOPTUX))
+        val e = await :player until (it@0 == :sequence) && ((it@1 == SEQ.END) || (it@1 == SEQ.STOPTUX))
         P.set_winning()
         val w = spawn @objs EndSequenceWalk()
         end_prepare()
@@ -1010,7 +1004,7 @@ task Life (lvl, ts, cont, n) {
         ;; stopped at once, or later in this step
         val now = (e@1 == SEQ.STOPTUX)
         val later, st = watching :step {
-            await :player -> filter(seq(SEQ.STOPTUX))
+            await :player until (it@0 == :sequence) && (it@1 == SEQ.STOPTUX)
         }
         if later {
             await Step()
@@ -1019,7 +1013,7 @@ task Life (lvl, ts, cont, n) {
         }
         [w, now || later]
     } with {
-        loop on :player -> filter(seq(SEQ.FIREWORKS)) {
+        loop on :player until (it@0 == :sequence) && (it@1 == SEQ.FIREWORKS) {
             P.set_winning()
         }
     } with {
@@ -1035,13 +1029,13 @@ task Life (lvl, ts, cont, n) {
     ;; until the walk is done, and the life is won after one more step
     val walker, stopped_first = (start@0, start@1)
     par :any {
-        loop on :player -> filter(seqs(SEQ.END, SEQ.FIREWORKS)) {
+        loop on :player until (it@0 == :sequence) && ((it@1 == SEQ.END) || (it@1 == SEQ.FIREWORKS)) {
             P.set_winning()
         }
     } with {
         if !stopped_first {
             val next = par :any {
-                await :player -> filter(seq(SEQ.STOPTUX))
+                await :player until (it@0 == :sequence) && (it@1 == SEQ.STOPTUX)
                 ;; the walk done in this step too
                 val done, st = watching :step {
                     await walker

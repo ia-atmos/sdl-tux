@@ -3,7 +3,7 @@
 ;; collisions and their looks, and the objects that both leave (coins
 ;; that rise or fall, particles).
 
-import math, string, to, bit, is
+import math, string, to, bit
 
 ```:prelude.h
 #include "game/tux.h"
@@ -47,7 +47,7 @@ func map_offset (sec, o) {
     var path = o.path
     if o.path_ref {
         loop _,p in sec {
-            if (p ?? :table) && (tag(p) == :path) && is.deep(p.name, o.path_ref) {
+            if (p ?? :table) && (tag(p) == :path) && (p.name ?? o.path_ref) {
                 set path = p.path
             }
         }
@@ -309,7 +309,7 @@ task HeavyCoin (life, objs, x, y, vx) {
         }
     } with {
         ;; `Coin::collision`: collected by the player
-        await :hit -> filter \{ (it@0 == PLAYER) && touches_player(o, -0.1) }
+        await :hit until (it@0 == PLAYER) && touches_player(o, -0.1)
         set status.coins = math.min(status.coins + 1, 9999)
         spawn @objs BouncyCoin(o.box.x, o.box.y, false, sprite)
     }

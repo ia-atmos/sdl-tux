@@ -9,7 +9,7 @@
 ;; actions are done: no regions or flip actions, which the sprites of the
 ;; slice do not use (checked when they are read).
 
-import math, bit, is
+import math, bit
 
 val R = import "rect.atm"
 val SP = import "sprites.atm"
@@ -88,7 +88,7 @@ func mirror (d, a, other) {
     if a.fps == 0 {
         set a.fps = src.fps
     }
-    if is.deep(a.family, "::" ++ a.name) {
+    if (a.family ?? ("::" ++ a.name)) {
         set a.family = src.family
     }
     true
@@ -101,7 +101,7 @@ func clone (d, a, other) {
     if !src {
         return false
     }
-    val own = is.deep(a.family, "::" ++ a.name)
+    val own = (a.family ?? ("::" ++ a.name))
     set a.xo, a.yo, a.hw, a.hh, a.fps = src.xo, src.yo, src.hw, src.hh, src.fps
     set a.loops, a.custom, a.loop_frame, a.frames = src.loops, src.custom, src.loop_frame, src.frames
     if own {
@@ -170,7 +170,7 @@ func update (s) {
 ;; `Sprite::set_action(name, loops)`
 func set_action (s, name, loops) {
     val cur = s.act
-    if cur && is.deep(cur.name, name) {
+    if cur && (cur.name ?? name) {
         return nil
     }
     val a = find(s.data, name)
@@ -187,7 +187,7 @@ func set_action (s, name, loops) {
     }
     ;; the loops of the new action, if it has them, over the parameter
     set s.loops = if a.custom => a.loops => loops
-    if !cur || !is.deep(cur.family, a.family) {
+    if !cur || (cur.family !? a.family) {
         set s.frame, s.idx = 0.0, 0
     }
     set s.act = a

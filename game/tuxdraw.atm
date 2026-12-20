@@ -10,7 +10,7 @@
 ;; growth of Tux. The choice of the action writes the state of the player
 ;; that only the drawing reads, as in the original (the idle stages).
 
-import math, string, vector, is
+import math, string, vector
 
 val P = import "player.atm"
 val SP = import "sprites.atm"
@@ -118,7 +118,7 @@ func choose () {
             if p.jumping || p.is_slidejump_falling {
                 set_action(act("slidejump"), -1)
             } else {
-                val was_growing_before = is.deep(cur@(0, 9), "slidegrow")
+                val was_growing_before = (cur@(0, 9) ?? ("slidegrow"))     ;; idiom-ok tag-not-string: a prefix of the name of an action of the sprite file
                 set_action(act("slide"), -1)
                 if p.was_crawling_before_slide || was_growing_before {
                     ;; `Sprite::set_frame(get_frames())`: skip the "duck"
@@ -197,7 +197,7 @@ func choose () {
                 }
                 else => {
                     val want = act(IDLE_STAGES@0)
-                    if (p.idle_stage != 0) || !is.deep(cur, want) {
+                    if (p.idle_stage != 0) || (cur !? want) {
                         set p.idle_stage = 0
                         set_action(want, -1)
                         set tux.s.loops = -1

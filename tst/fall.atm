@@ -6,7 +6,7 @@
 ;; Prints the position and the velocity per tick, as the lines `P` of the
 ;; trace of the official game (tools/bench/README.md).
 
-import string, to, is
+import string, to
 
 val data = (import "../game/data.atm").data
 val CO = import "../game/coll.atm"
@@ -22,13 +22,13 @@ loop id,a in ts.attrs {
 
 var x, y
 loop _,s in lvl {
-    if (s ?? :table) && (tag(s) == :sector) && is.deep(s.name, "main") {
+    if (s ?? :table) && (tag(s) == :sector) && (data.key(s.name) == :main) {
         loop _,o in s {
             if o ?? :table {
                 if (tag(o) == :tilemap) && o.solid {
                     CO.map(o.width, o.height, CO.runs(o.tiles, o.width * o.height), 0.0, 0.0)
                 }
-                if (tag(o) == :spawnpoint) && is.deep(o.name, "main") {
+                if (tag(o) == :spawnpoint) && (data.key(o.name) == :main) {
                     set x, y = o.x, o.y
                 }
             }

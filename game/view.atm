@@ -8,7 +8,7 @@
 ;; The images come from the data of the official game:
 ;; $TUX_ASSETS (default: ../official/supertux/data).
 
-import math, os, vector, is, to
+import math, os, vector, to
 
 val data       = (import "data.atm").data
 val map_offset = (import "object.atm").map_offset
@@ -232,7 +232,7 @@ task View (path) {
     pin strf = data.load("/images/tiles.strf")
     var sec
     loop _,s in lvl {
-        if (s ?? :table) && (tag(s) == :sector) && is.deep(s.name, "main") {
+        if (s ?? :table) && (tag(s) == :sector) && (data.key(s.name) == :main) {
             set sec = s
         }
     }

@@ -25,7 +25,7 @@
 ;; Not done yet: frozen and burning badguys (ice and fire bullets), wind,
 ;; ice physics on ice tiles, and the dead script.
 
-import math, to, bit, is
+import math, to, bit
 
 val D = import "data.atm"
 val P = import "player.atm"
@@ -146,7 +146,7 @@ task Explosion (life, x, y, push_strength) {
             await SP.Wait(0.15)
         } with {
             ;; `Explosion::collision`, in the first frames of its sprite
-            loop e on :hit -> filter \{ a.idx <= 8 } {
+            loop e on :hit until a.idx <= 8 {
                 if e@0 == O.PLAYER {
                     if !P.p.stone {
                         P.kill(false)
@@ -223,7 +223,7 @@ func set_action (b, act, loops) {
         return nil              ;; no such action: no change
     }
     val l, lp = b.l, loops || -1
-    if (b.anim.act == nil) || !is.deep(b.anim.name, act) {
+    if (b.anim.act == nil) || (b.anim.name !? act) {
         SP.anim_set(b.anim, b.sprite, act, lp)
         set b.anim.name = act
     }
@@ -804,7 +804,7 @@ task BadGuy (life, objs, o, cls, uid) {
 
     par :any {
         ;; out of the sector, not held: gone (`BadGuy::update`)
-        await :update -> filter(\{ out(b) && !held(b) })
+        await :update until out(b) && !held(b)
         run_dead_script(b)
     } with {
         await Dizzy(b)          ;; before the phases, at each update

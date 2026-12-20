@@ -5,7 +5,7 @@ val O = import "../object.atm"
 val SP = import "../sprites.atm"
 val R = import "../rect.atm"
 val CO = import "../coll.atm"
-import math, bit, is
+import math, bit
 
 set B.BADGUYS.bouncingsnowball = [tag=:Bad.Bouncing, name="bouncingsnowball",
     sprite="images/creatures/bouncing_snowball/bouncing_snowball.sprite"]
@@ -21,7 +21,7 @@ var func B.active_update (b :Bad.Bouncing) {
     super()
     val d = B.face(b)
     val act = b.anim.name
-    if (is.deep(act, "left-up") || is.deep(act, "right-up")) && SP.anim_done(b.anim) {
+    if ((act ?? ("left-up")) || (act ?? ("right-up"))) && SP.anim_done(b.anim) {
         B.set_action(b, d)
     }
     val box = b.o.box
@@ -35,7 +35,7 @@ var func B.active_update (b :Bad.Bouncing) {
     if ground && (B.vy(b) >= 64.0) {
         B.set_action(b, d ++ "-down")
     }
-    if !ground && (is.deep(b.anim.name, "left-down") || is.deep(b.anim.name, "right-down")) {
+    if !ground && ((b.anim.name ?? ("left-down")) || (b.anim.name ?? ("right-down"))) {
         B.set_action(b, d)
     }
     ;; left-right faux collision
