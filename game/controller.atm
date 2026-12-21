@@ -15,26 +15,26 @@ val COUNT = 20
 func new () {
     val c = [hold=[], old=[], jump_key=false]
     loop i in COUNT {
-        set c.hold@i, c.old@i = false, false
+        set c.hold[i], c.old[i] = false, false
     }
     c
 }
 func reset (c) {
     loop i in COUNT {
-        set c.hold@i, c.old@i = false, false
+        set c.hold[i], c.old[i] = false, false
     }
     set c.jump_key = false
 }
 
 ;; `Controller::hold`, `pressed`, `released`
 func hold (c, k) {
-    c.hold@k
+    c.hold[k]
 }
 func pressed (c, k) {
-    !c.old@k && c.hold@k
+    !c.old[k] && c.hold[k]
 }
 func released (c, k) {
-    c.old@k && !c.hold@k
+    c.old[k] && !c.hold[k]
 }
 
 ;; `Controller::set_control`
@@ -42,24 +42,24 @@ func set_control (c, k, v) {
     if k == CONTROL.JUMP {
         set c.jump_key = v
     }
-    set c.hold@k = v
+    set c.hold[k] = v
 }
 
 ;; `Controller::update`, once per step, before the keys of that step
 func update (c) {
     loop i in COUNT {
-        set c.old@i = c.hold@i
+        set c.old[i] = c.hold[i]
     }
 }
 
 ;; `CodeController::press`, `CodeController::update`
 func press (c, k, v) {
-    set c.hold@k = v
+    set c.hold[k] = v
 }
 func code_update (c) {
     update(c)
     loop i in COUNT {
-        set c.hold@i = false
+        set c.hold[i] = false
     }
 }
 

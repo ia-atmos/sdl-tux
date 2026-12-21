@@ -79,7 +79,7 @@ var task B.Phases (b :Bad.Walking.Iceblock) {
             B.walk_active_update(b)
         }
     }
-    goto e@0
+    goto e[0]
     ::stopped::
     set ok, e = watching :ice {
         ::flat::
@@ -108,10 +108,10 @@ var task B.Phases (b :Bad.Walking.Iceblock) {
         B.walk_active_update(b)
         goto ::normal::
     }
-    goto e@0
+    goto e[0]
     ::grabbed::
     set e = await :ice
-    goto e@0
+    goto e[0]
     ::kicked::
     set ok, e = watching :ice {
         loop {
@@ -119,7 +119,7 @@ var task B.Phases (b :Bad.Walking.Iceblock) {
             B.bad_active_update(b)
         }
     }
-    goto e@0
+    goto e[0]
 }
 
 ;; `MrIceBlock::collision_solid`

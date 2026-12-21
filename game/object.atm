@@ -91,7 +91,7 @@ func obj_new (x, y, w, h, group, kind) {
     CO.set_size(o, w * 1.0, h * 1.0)
     CO.set_pos(o, x * 1.0, y * 1.0)
     set o.ph, o.kind, o.entered = CO.physic(), kind, false
-    set world.objs@+ = o
+    set world.objs[+] = o
     o
 }
 func obj_del (o) {
@@ -99,7 +99,7 @@ func obj_del (o) {
 }
 ;; the object of an id
 func obj_of (id) {
-    world.objs@(id - 1)
+    world.objs[id - 1]
 }
 
 ;; `flush_game_objects`: the removed leave, the created enter
@@ -111,7 +111,7 @@ func flush () {
                 if o.entered {
                     CO.remove(o)
                 }
-                set world.objs@i = false
+                set world.objs[i] = false
             }
             !o.entered => {
                 set o.entered = true
@@ -163,7 +163,7 @@ func look_new (sprite, x, y, layer) {
     val l = [i=#world.looks, sprite="" ++ sprite, action=nil, loops=-1, changed=false,
              x=x * 1.0, y=y * 1.0, angle=0.0, alpha=1.0, layer=layer, alive=true,
              hidden=false, vflip=false, ty=0.0, dx=0.0, born=SP.game_time(), obj=nil, s=nil]
-    set world.looks@+ = l
+    set world.looks[+] = l
     l
 }
 func look_obj (l, o) {
@@ -277,9 +277,9 @@ task HeavyCoin (life, objs, x, y, vx) {
     val l = look_new(sprite, x, y, LAYER_OBJECTS - 1)
     look_obj(l, o)
     set pub = [resp=HIT.ABORT, kind=:coin]
-    set life.byid@id = pub
+    set life.byid[id] = pub
     defer {
-        set life.byid@id = nil
+        set life.byid[id] = nil
         obj_del(o)
         look_del(l)
     }
@@ -291,7 +291,7 @@ task HeavyCoin (life, objs, x, y, vx) {
     } with {
         ;; `HeavyCoin::collision_solid`
         loop e on :solid {
-            val bits = e@0
+            val bits = e[0]
             if bit.and(bits, HIT.BOTTOM) != 0 {
                 if o.ph.vy > 200 {
                     set o.ph.vy = -99.0         ;; it bounces
@@ -309,7 +309,7 @@ task HeavyCoin (life, objs, x, y, vx) {
         }
     } with {
         ;; `Coin::collision`: collected by the player
-        await :hit until (it@0 == PLAYER) && touches_player(o, -0.1)
+        await :hit until (it[0] == PLAYER) && touches_player(o, -0.1)
         set status.coins = math.min(status.coins + 1, 9999)
         spawn @objs BouncyCoin(o.box.x, o.box.y, false, sprite)
     }
@@ -321,8 +321,8 @@ task HeavyCoin (life, objs, x, y, vx) {
 ;; middle of the hitbox of the action (`ANCHOR_MIDDLE`).
 task SpriteParticle (sprite, action, x, y, vx, vy, ax, ay, layer) {
     val box = SP.sprite_box(sprite, action)
-    var px = x - (box@0 + (((box@0 + box@2) - box@0) / 2))
-    var py = y - (box@1 + (((box@1 + box@3) - box@1) / 2))
+    var px = x - (box[0] + (((box[0] + box[2]) - box[0]) / 2))
+    var py = y - (box[1] + (((box[1] + box[3]) - box[1]) / 2))
     var vx_, vy_ = vx, vy
     val l = look_new(sprite, px, py, layer)
     look_action(l, action, 1)

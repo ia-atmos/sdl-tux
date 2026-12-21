@@ -34,7 +34,7 @@ func reset () {
 func item (it, layer) {
     set it.layer, it.order = layer, dr.order
     set dr.order = dr.order + 1
-    set dr.items@+ = it
+    set dr.items[+] = it
     it
 }
 
@@ -43,26 +43,26 @@ func item (it, layer) {
 
 ;; whether the tile `id` is in a tilemap of the sector
 func used (id) {
-    dr.tiles@id != nil
+    dr.tiles[id] != nil
 }
 
 ;; a tile of the tileset in use: its frames per second, and then its
 ;; frames (`frame`), each a part of an image
 func tile (id, fps) {
     if used(id) {
-        set dr.tiles@id = [fps=fps * 1.0, frames=[]]
+        set dr.tiles[id] = [fps=fps * 1.0, frames=[]]
     }
 }
 func frame (id, img, sx, sy, w, h) {
-    set dr.tiles@id.frames@+ = [img=img, sx=sx, sy=sy, w=w, h=h]
+    set dr.tiles[id].frames[+] = [img=img, sx=sx, sy=sy, w=w, h=h]
 }
 
 ;; A tilemap: its tiles (row by row), its size, its layer, its speed, its
 ;; alpha and its tint [r, g, b, a], and its offset.
 func map (tiles, w, h, layer, sx, sy, alpha, tint, ox, oy) {
     loop _,id in tiles {
-        if dr.tiles@id == nil {
-            set dr.tiles@id = false         ;; used, with no frames yet
+        if dr.tiles[id] == nil {
+            set dr.tiles[id] = false         ;; used, with no frames yet
         }
     }
     item([kind=:map, tiles=tiles, w=w, h=h, sx=sx * 1.0, sy=sy * 1.0, alpha=alpha * 1.0,
@@ -76,34 +76,34 @@ func prepare () {
     loop _,m in dr.items {
         if m.kind == :map {
             val t = m.tint
-            var plain = (m.alpha == 1) && (t@0 == 1) && (t@1 == 1) && (t@2 == 1) && (t@3 == 1) &&
+            var plain = (m.alpha == 1) && (t[0] == 1) && (t[1] == 1) && (t[2] == 1) && (t[3] == 1) &&
                         (m.ox == 0) && (m.oy == 0)
             val groups = []             ;; image -> [img, map, frames, anim]
             loop _,id in m.tiles {
-                val tl = dr.tiles@id
+                val tl = dr.tiles[id]
                 if plain && (id != 0) && tl && (#tl.frames > 0) {
-                    val img = tl.frames@0.img
+                    val img = tl.frames[0].img
                     loop _,f in tl.frames {
                         if (f.img != img) || (f.w != 32) || (f.h != 32) {
                             set plain = false
                         }
                     }
-                    if plain && img && (groups@img == nil) {
-                        set groups@img = [img=img, map=[], frames=[], anim=[]]
+                    if plain && img && (groups[img] == nil) {
+                        set groups[img] = [img=img, map=[], frames=[], anim=[]]
                     }
                 }
             }
             if plain {
                 loop _,g in groups {
                     loop _,id in m.tiles {
-                        val tl = dr.tiles@id
-                        val mine = (id != 0) && tl && (#tl.frames > 0) && (tl.frames@0.img == g.img)
-                        set g.map@+ = if mine => id => 0
-                        if mine && (g.frames@id == nil) {
-                            val f = tl.frames@0
-                            set g.frames@id = [f.sx, f.sy, f.w, f.h]
+                        val tl = dr.tiles[id]
+                        val mine = (id != 0) && tl && (#tl.frames > 0) && (tl.frames[0].img == g.img)
+                        set g.map[+] = if mine => id => 0
+                        if mine && (g.frames[id] == nil) {
+                            val f = tl.frames[0]
+                            set g.frames[id] = [f.sx, f.sy, f.w, f.h]
                             if #tl.frames > 1 {
-                                set g.anim@+ = id
+                                set g.anim[+] = id
                             }
                         }
                     }
@@ -118,9 +118,9 @@ func prepare () {
 func current (tl) {
     if #tl.frames > 1 {
         val n = math.floor(SP.game_time() * tl.fps) % #tl.frames
-        tl.frames@n
+        tl.frames[n]
     } else {
-        tl.frames@0
+        tl.frames[0]
     }
 }
 
@@ -133,8 +133,8 @@ func draw_map (m, tx, ty, sw, sh) {
     if m.groups {
         loop _,g in m.groups {
             loop _,id in g.anim {
-                val f = current(dr.tiles@id)
-                set g.frames@id = [f.sx, f.sy, f.w, f.h]
+                val f = current(dr.tiles[id])
+                set g.frames[id] = [f.sx, f.sy, f.w, f.h]
             }
             sdl.tiles(g.img, g.frames, g.map, m.w, 32, 32, -trans_x, -trans_y)
         }
@@ -149,15 +149,15 @@ func draw_map (m, tx, ty, sw, sh) {
     val t = math.max(0, math.floor(rect.y / 32))
     val b = math.min(m.h, math.ceil(R.bottom(rect) / 32))
     val c = m.tint
-    val rgba = TS.rgba(c@0, c@1, c@2, c@3 * m.alpha)
+    val rgba = TS.rgba(c[0], c[1], c[2], c[3] * m.alpha)
 
     ;; `TileMap::get_tile_position`
     var px = m.ox + ((l * 1.0) * 32)
     loop x in (l, r) {
         var py = m.oy + ((t * 1.0) * 32)
         loop y in (t, b) {
-            val id = m.tiles@((y * m.w) + x)
-            val tl = dr.tiles@id
+            val id = m.tiles[(y * m.w) + x]
+            val tl = dr.tiles[id]
             if (id != 0) && tl && (#tl.frames > 0) {
                 val f = current(tl)
                 if f.img {
@@ -185,8 +185,8 @@ func draw_gradient (gr, sw, sh) {
     val top, bot = gr.top, gr.bottom
     val vertical = (gr.dir == GRADIENT.VERTICAL) || (gr.dir == GRADIENT.VERTICAL_SECTOR)
     val region = R.rect(0.0, 0.0, sw, sh)
-    val d = math.max(math.max(math.abs(top@0 - bot@0), math.abs(top@1 - bot@1)),
-                     math.max(math.abs(top@2 - bot@2), math.abs(top@3 - bot@3)))
+    val d = math.max(math.max(math.abs(top[0] - bot[0]), math.abs(top[1] - bot[1])),
+                     math.max(math.abs(top[2] - bot[2]), math.abs(top[3] - bot[3])))
     val n = math.max(math.floor(d * 255), 1)
     var next = math.floor(if vertical => region.y => region.x)
     loop i in n {
@@ -211,7 +211,7 @@ func draw_gradient (gr, sw, sh) {
         }
         val p = (i * 1.0) / (if n == 1 => (n * 1.0) => ((n - 1) * 1.0))
         val func mix (k) {
-            ((1.0 - p) * top@k) + (p * bot@k)
+            ((1.0 - p) * top[k]) + (p * bot[k])
         }
         sdl.fill(TS.rgba(mix(0), mix(1), mix(2), mix(3)), x, y, w, h)
     }
@@ -251,7 +251,7 @@ func surface (img, x, y, tx, ty, clip, color) {
     {
         return nil
     }
-    val rgba = TS.rgba(color@0, color@1, color@2, color@3 * 1.0)
+    val rgba = TS.rgba(color[0], color[1], color[2], color[3] * 1.0)
     sdl.draw_ex(img, 0, 0, w, h, x - tx, y - ty, w, h, 0, nil, rgba)
 }
 
@@ -332,7 +332,7 @@ func player (pl) {
 
 ;; The next object of the level that has a look takes its order.
 func look_level () {
-    set dr.lorder@(dr.looks_level) = dr.order
+    set dr.lorder[dr.looks_level] = dr.order
     set dr.order = dr.order + 1
     set dr.looks_level = dr.looks_level + 1
 }
@@ -341,8 +341,8 @@ func look_level () {
 func look_bind (l, d) {
     set l.s = TS.new(d)
     set l.s.last = l.born
-    if dr.lorder@(l.i) == nil {
-        set dr.lorder@(l.i) = dr.order
+    if dr.lorder[l.i] == nil {
+        set dr.lorder[l.i] = dr.order
         set dr.order = dr.order + 1
     }
 }
@@ -372,11 +372,11 @@ func draw (tx, ty, sw, sh) {
         if it.kind == :player {
             set it.layer = it.pl.layer
         }
-        set all@+ = it
+        set all[+] = it
     }
     loop _,l in O.world.looks {
         if l.alive && !l.hidden && l.s {
-            set all@+ = [kind=:look, l=l, layer=l.layer, order=dr.lorder@(l.i)]
+            set all[+] = [kind=:look, l=l, layer=l.layer, order=dr.lorder[l.i]]
         }
     }
     vector.sort(all, \(a, b) {

@@ -173,7 +173,7 @@ func choose () {
                 is_not_idle || (p.should_fancy_idle && !p.fancy_idle_active) || p.reset_action => {
                     set p.idle_stage = 0
                     SP.timer_start(p.idle_timer, TIME_UNTIL_IDLE / 1000.0)
-                    set_action(act(IDLE_STAGES@(p.idle_stage)), LOOPS_CONTINUED)
+                    set_action(act(IDLE_STAGES[p.idle_stage]), LOOPS_CONTINUED)
                     if !p.should_fancy_idle {
                         set tux.s.loops = -1
                         set p.fancy_idle_active = false
@@ -189,15 +189,15 @@ func choose () {
                         set p.idle_stage = p.idle_stage + 1
                         if p.idle_stage >= #IDLE_STAGES {
                             set p.idle_stage = #IDLE_STAGES - 1
-                            set_action(act(IDLE_STAGES@(p.idle_stage)), -1)
+                            set_action(act(IDLE_STAGES[p.idle_stage]), -1)
                             set tux.s.loops = -1
                         } else {
-                            set_action(act(IDLE_STAGES@(p.idle_stage)), 1)
+                            set_action(act(IDLE_STAGES[p.idle_stage]), 1)
                         }
                     }
                 }
                 else => {
-                    val want = act(IDLE_STAGES@0)
+                    val want = act(IDLE_STAGES[0])
                     if (p.idle_stage != 0) || (cur !? want) {
                         set p.idle_stage = 0
                         set_action(want, -1)

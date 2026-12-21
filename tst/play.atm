@@ -18,12 +18,12 @@ pin keys = []
 if input && (#input > 0) && (input !? ("-")) {
     loop _,item in vector.slices(input, ",") {
         val f = vector.slices(item, ":")
-        val t = to.number(f@0)
-        val c = CONTROLS@(to.tag(f@1, :name)) || throw :tux.input, "invalid control " ++ f@1
-        if keys@t == nil {
-            set keys@t = []
+        val t = to.number(f[0])
+        val c = CONTROLS[to.tag(f[1], :name)] || throw :tux.input, "invalid control " ++ f[1]
+        if keys[t] == nil {
+            set keys[t] = []
         }
-        set keys@t@+ = [c, to.number(f@2)]
+        set keys[t][+] = [c, to.number(f[2])]
     }
 }
 
@@ -38,5 +38,5 @@ spawn {
 pin session = spawn Session(path)
 
 loop i in (1, to.number(ticks) + 1) {
-    emit :step (keys@i || [])
+    emit :step (keys[i] || [])
 }

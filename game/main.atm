@@ -19,10 +19,10 @@ val View = (import "view.atm").View
 
 ;; The keys of the original (`KeyboardConfig`), by their tag or their char.
 pin KEYS = [
-    @(:Arrow.Left)=CONTROLS.left, @(:Arrow.Right)=CONTROLS.right,
-    @(:Arrow.Up)=CONTROLS.up, @(:Arrow.Down)=CONTROLS.down, Space=CONTROLS.jump,
-    @(:Ctrl.Left)=CONTROLS.action, @(:Shift.Left)=CONTROLS.item,
-    Escape=CONTROLS.escape, @('p')=CONTROLS.start,
+    .[:Arrow.Left]=CONTROLS.left, .[:Arrow.Right]=CONTROLS.right,
+    .[:Arrow.Up]=CONTROLS.up, .[:Arrow.Down]=CONTROLS.down, Space=CONTROLS.jump,
+    .[:Ctrl.Left]=CONTROLS.action, .[:Shift.Left]=CONTROLS.item,
+    Escape=CONTROLS.escape, .['p']=CONTROLS.start,
 ]
 
 val path = ...
@@ -37,16 +37,16 @@ pin input = [keys=[]]
 spawn {
     par {
         loop e on :key.dn {
-            val c = KEYS@(e.key || e.char)
+            val c = KEYS[e.key || e.char]
             if c != nil {
-                set input.keys@+ = [c, 1]
+                set input.keys[+] = [c, 1]
             }
         }
     } with {
         loop e on :key.up {
-            val c = KEYS@(e.key || e.char)
+            val c = KEYS[e.key || e.char]
             if c != nil {
-                set input.keys@+ = [c, 0]
+                set input.keys[+] = [c, 0]
             }
         }
     }

@@ -29,10 +29,10 @@ pin view = [
 ;; An image of the data, by its path in the data (`images/tiles/...`),
 ;; loaded once, or nil.
 func view.image (path) {
-    if view.imgs@(data.hash(path)) == nil {
-        set view.imgs@(data.hash(path)) = sdl.image(view.assets ++ "/" ++ path) || false
+    if view.imgs[data.hash(path)] == nil {
+        set view.imgs[data.hash(path)] = sdl.image(view.assets ++ "/" ++ path) || false
     }
-    view.imgs@(data.hash(path)) || nil
+    view.imgs[data.hash(path)] || nil
 }
 
 ;; the size of an image, or 0, 0
@@ -42,7 +42,7 @@ func view.size (img) {
 
 ;; A color of the level: [r, g, b] or [r, g, b, a].
 func view.color (c, d) {
-    if c => (c@0, c@1, c@2, c@3 || 1) => (d, d, d, d)
+    if c => (c[0], c[1], c[2], c[3] || 1) => (d, d, d, d)
 }
 
 ;; The tiles of the tileset in use, with their frames (`TileSetParser`).
@@ -55,7 +55,7 @@ func view.tiles (strf) {
                     if DR.used(id) {
                         DR.tile(id, t.fps || 10)
                         val func frame (im) {
-                            val path, x, y, w, h = if im ?? :table => (im@0, im@1, im@2, im@3, im@4) => (im, 0, 0, nil, nil)
+                            val path, x, y, w, h = if im ?? :table => (im[0], im[1], im[2], im[3], im[4]) => (im, 0, 0, nil, nil)
                             val img = view.image("images/" ++ path)
                             val iw, ih = view.size(img)
                             DR.frame(id, img, math.floor(x), math.floor(y), math.floor(w || iw), math.floor(h || ih))
@@ -113,7 +113,7 @@ func view.sprite (dir, file, d) {
                     loop _,f in imgs {
                         val img = view.image(dir ++ f)
                         val w, h = view.size(img)
-                        set imgs_@+ = [img=img, w=w, h=h]
+                        set imgs_[+] = [img=img, w=w, h=h]
                     }
                     TS.images(act, imgs_)
                 }
@@ -124,14 +124,14 @@ func view.sprite (dir, file, d) {
 
 ;; The data of a sprite of the data (`images/...sprite`, or an image), once.
 func view.data (path) {
-    val p = if path@0 == '/' => ("" ++ path@(1, #)) => path
-    if view.sprs@(data.hash(p)) == nil {
+    val p = if path[0] == '/' => ("" ++ path[1, #]) => path
+    if view.sprs[data.hash(p)] == nil {
         val d = TS.data_new()
-        set view.sprs@(data.hash(p)) = d
+        set view.sprs[data.hash(p)] = d
         if vector.find(p, ".sprite") {
             val parts = vector.slices(p, "/")
-            val file = parts@#
-            val dir = "" ++ p@(0, #p - #file)
+            val file = parts[#]
+            val dir = "" ++ p[0, #p - #file]
             view.sprite(dir, file, d)
         } else {
             val img = view.image(p)
@@ -139,7 +139,7 @@ func view.data (path) {
             TS.of_image(d, img, w, h)
         }
     }
-    view.sprs@(data.hash(p))
+    view.sprs[data.hash(p)]
 }
 
 ;; The drawables of a sector, in the order of its objects.
@@ -151,7 +151,7 @@ func view.build (sec, strf) {
     var solid = 0
     loop _,o in sec {
         if o ?? :table {
-            if BADGUYS@(tag(o)) {
+            if BADGUYS[tag(o)] {
                 DR.look_level()
             }
             match tag(o) {
@@ -167,7 +167,7 @@ func view.build (sec, strf) {
                         set foremost = if alpha < 1 => z - 1 => z + 1
                     }
                     if o.solid {
-                        DR.map(CO.sec.maps@solid.tiles, w, h, math.floor(z), 1, 1, alpha, [r, g, b, a], ox, oy)
+                        DR.map(CO.sec.maps[solid].tiles, w, h, math.floor(z), 1, 1, alpha, [r, g, b, a], ox, oy)
                         set solid += 1
                     } else {
                         DR.map(CO.runs(o.tiles, w * h), w, h, math.floor(z), sx, sy, alpha, [r, g, b, a], ox, oy)
@@ -175,7 +175,7 @@ func view.build (sec, strf) {
                 }
                 :background => {
                     val func img (p) {
-                        if p => view.image(if p@0 == '/' => ("" ++ p@(1, #)) => p) => nil
+                        if p => view.image(if p[0] == '/' => ("" ++ p[1, #]) => p) => nil
                     }
                     val main = img(o.image || "images/background/misc/transparent_up.png")
                     val top, bot = img(o.image_top), img(o.image_bottom)

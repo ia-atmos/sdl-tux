@@ -170,9 +170,9 @@ destructor; the base keeps `m_state`, `m_is_active_flag`,
 Port (`game/badguy.atm`, `BadGuy`):
 
 ```
-set life.byid@id = task
+set life.byid[id] = task
 defer {
-    set life.byid@id = nil
+    set life.byid[id] = nil
     O.obj_del(ob)
     O.look_del(l)
 }
@@ -182,7 +182,7 @@ par :any {
 } with {
     var n = await State(b, waiting(true), false)
     loop {
-        val s, t, now = (n@0, n@1, n@2)
+        val s, t, now = (n[0], n[1], n[2])
         until s == :gone
         set n = match s { ... }
     }
@@ -295,7 +295,7 @@ task State (b, body, now) {
             }
         }
         ...
-        return [e@0, e@1, true]         ;; at the next update
+        return [e[0], e[1], true]         ;; at the next update
     } with {
         ...
         loop {

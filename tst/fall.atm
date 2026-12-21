@@ -17,7 +17,7 @@ pin ts  = data.tileset("/images/tiles.strf")
 
 CO.reset(ts.max + 1)
 loop id,a in ts.attrs {
-    set CO.sec.attrs@id, CO.sec.datas@id = a, ts.datas@id
+    set CO.sec.attrs[id], CO.sec.datas[id] = a, ts.datas[id]
 }
 
 var x, y

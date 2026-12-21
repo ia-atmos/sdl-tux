@@ -215,20 +215,20 @@ var task Phases (b :Bad.Walking.Iceblock) {
     var ok, e = nil, nil
     ::normal::
     set ok, e = watching :ice { loop { await :active_update ; ... } }
-    goto e@0                                   ;; ::stopped::
+    goto e[0]                                   ;; ::stopped::
     ::stopped::
     set ok, e = watching :ice {                ;; ::kicked::, ::grabbed::
         ::flat::   ...                         ;; 4 s
         ::waking:: ...                         ;; until its animation ends
     }
     if ok { ... ; goto ::normal:: }            ;; awake: it walks in this update
-    goto e@0
+    goto e[0]
     ::grabbed::
     set e = await :ice                         ;; ::stopped::, ::kicked::
-    goto e@0
+    goto e[0]
     ::kicked::
     set ok, e = watching :ice { loop { await :active_update ; ... } }
-    goto e@0                                   ;; ::normal::, ::stopped::
+    goto e[0]                                   ;; ::normal::, ::stopped::
 }
 ;; state(b, ::kicked::): the effects, then emit @me :ice [::kicked::]
 ```

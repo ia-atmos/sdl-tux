@@ -170,7 +170,7 @@ and why.
   the sprite file.
 - **Options.** (a) Keep the names as texts, built with `++` and looked
   up by name, as the original. (b) The converter writes the actions
-  nested by their parts (`acts@:small@:walk@:right`) and the code
+  nested by their parts (`acts[:small][:walk][:right]`) and the code
   indexes by the parts. (c) A tag per name (`:small.walk.right`), made
   from the parts at run time.
 - **Choice.** (a) with the author's addendum (2026-12-21: made once

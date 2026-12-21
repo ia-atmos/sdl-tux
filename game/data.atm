@@ -22,7 +22,7 @@ func data.hash (s) {
 ;; is relative to the data of the game (`/levels/world1/x.stl`); any
 ;; other is a file as it is (`tst/levels/empty.stl`).
 func data.load (path) {
-    val full = if path@0 == '/' => data.root ++ path ++ ".atm" => path ++ ".atm"
+    val full = if path[0] == '/' => data.root ++ path ++ ".atm" => path ++ ".atm"
     pin f = io.open(full) || throw :tux.data, "cannot open " ++ full
     val src = io.read(f, :all)
     io.close(f)
@@ -49,11 +49,11 @@ func data.tileset (path) {
     val src = data.load(path)
     val ts = [attrs=[], datas=[], objs=[], max=0]
     val func add (id, a, d, name, odata) {
-        if ts.attrs@id == nil {       ;; the first definition stays
-            set ts.attrs@id = a
-            set ts.datas@id = d
+        if ts.attrs[id] == nil {       ;; the first definition stays
+            set ts.attrs[id] = a
+            set ts.datas[id] = d
             if name {
-                set ts.objs@id = [name, odata]
+                set ts.objs[id] = [name, odata]
             }
             if id > ts.max {
                 set ts.max = id
@@ -99,8 +99,8 @@ func data.tileset (path) {
                     loop i,id in t.ids {
                         if id != 0 {
                             add(id + off,
-                                if t.attributes => t.attributes@i => 0,
-                                if t.datas      => t.datas@i      => 0)
+                                if t.attributes => t.attributes[i] => 0,
+                                if t.datas      => t.datas[i]      => 0)
                         }
                     }
                 }

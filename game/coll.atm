@@ -63,7 +63,7 @@ func reset (count) {
     set sec.objs, sec.maps, sec.gmm = [], [], []
     set sec.attrs, sec.datas, sec.count = [], [], count
     loop i in count {
-        set sec.attrs@i, sec.datas@i = 0, 0
+        set sec.attrs[i], sec.datas[i] = 0, 0
     }
 }
 
@@ -93,7 +93,7 @@ func obj (id, group) {
 
 ;; `CollisionSystem::add`, `remove`
 func add (o) {
-    set sec.objs@+ = o
+    set sec.objs[+] = o
 }
 func remove (o) {
     loop i,x in sec.objs {
@@ -114,7 +114,7 @@ func remove (o) {
     val keep = []
     loop _,g in sec.gmm {
         if g.target != o {
-            set keep@+ = g
+            set keep[+] = g
         }
     }
     set sec.gmm = keep
@@ -127,7 +127,7 @@ func set_insert (s, o) {
             return nil
         }
     }
-    set s@+ = o
+    set s[+] = o
 }
 func set_erase (s, o) {
     loop i,x in s {
@@ -160,7 +160,7 @@ func set_movement (o, x, y) {
 ;; `TileMap`, a solid one: its tiles, row by row
 func map (w, h, tiles, ox, oy) {
     val m = [w=w, h=h, tiles=tiles, ox=ox, oy=oy, mvx=0.0, mvy=0.0, flip=0, hits=[]]
-    set sec.maps@+ = m
+    set sec.maps[+] = m
     m
 }
 
@@ -171,15 +171,15 @@ func runs (t, n) {
     var k = 0
     loop {
         while (k < #t) && (#v < n)
-        val x = t@k
+        val x = t[k]
         if x < 0 {
             set k = k + 1
             loop in -x {
                 while #v < n
-                set v@+ = t@k
+                set v[+] = t[k]
             }
         } else {
-            set v@+ = x
+            set v[+] = x
         }
         set k = k + 1
     }
@@ -190,15 +190,15 @@ func runs (t, n) {
 func attrs_of (id) {
     ifs {
         sec.count == 0  => 0
-        id >= sec.count => sec.attrs@0
-        else            => sec.attrs@id
+        id >= sec.count => sec.attrs[0]
+        else            => sec.attrs[id]
     }
 }
 func data_of (id) {
     ifs {
         sec.count == 0  => 0
-        id >= sec.count => sec.datas@0
-        else            => sec.datas@id
+        id >= sec.count => sec.datas[0]
+        else            => sec.datas[id]
     }
 }
 
@@ -224,7 +224,7 @@ func overlapping (m, r) {
 func tile_id (m, x, y) {
     val cx = math.max(0, math.min(x, m.w - 1))
     val cy = math.max(0, math.min(y, m.h - 1))
-    m.tiles@((cy * m.w) + cx)
+    m.tiles[(cy * m.w) + cx]
 }
 
 ;; `(int) v`: toward zero
@@ -582,7 +582,7 @@ func register (target, mover, mx, my) {
             return nil
         }
     }
-    set sec.gmm@+ = [target=target, mover=mover, mx=mx, my=my]
+    set sec.gmm[+] = [target=target, mover=mover, mx=mx, my=my]
 }
 
 ;; `apply_all_ground_movement`: each target goes up to its highest mover,
@@ -591,7 +591,7 @@ func apply_ground () {
     loop t,g in sec.gmm {
         val target = g.target
         val seen = loop i in t {
-            if sec.gmm@i.target == target {
+            if sec.gmm[i].target == target {
                 break true
             }
         }
@@ -600,7 +600,7 @@ func apply_ground () {
             var lx, ly = 0.0, 0.0
             loop _,is_map in [false, true] {
                 loop i in (t, #sec.gmm) {
-                    val e = sec.gmm@i
+                    val e = sec.gmm[i]
                     if (e.target == target) && ((e.mover.tiles != nil) == is_map) {
                         if first || (e.my < ly) {
                             set lx, ly = e.mx, e.my
@@ -1019,7 +1019,7 @@ func update (cb) {
     loop i,o in sec.objs {
         if o.valid && moves_freely(o) {
             loop j in (i + 1, #sec.objs) {
-                val o2 = sec.objs@j
+                val o2 = sec.objs[j]
                 if moves_freely(o2) && o2.valid {
                     collision_object(cb, o, o2)
                 }
@@ -1167,7 +1167,7 @@ func nearby (cx, cy, max) {
         val mx = b.x + ((R.right(b) - b.x) / 2.0)
         val my = b.y + ((R.bottom(b) - b.y) / 2.0)
         if R.length(cx - mx, cy - my) <= max {
-            set ret@+ = o
+            set ret[+] = o
         }
     }
     ret

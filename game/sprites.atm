@@ -68,11 +68,11 @@ task Wait (period) {
 ;; The box of an action of a sprite: [x, y, w, h], the hitbox and its
 ;; offset, or nil if there is no such action.
 func sprite_box (path, action) {
-    val p = if path@0 == '/' => path => ("/" ++ path)
-    if sprites@(data.hash(p)) == nil {
-        set sprites@(data.hash(p)) = data.load(p)
+    val p = if path[0] == '/' => path => ("/" ++ path)
+    if sprites[data.hash(p)] == nil {
+        set sprites[data.hash(p)] = data.load(p)
     }
-    val spr = sprites@(data.hash(p))
+    val spr = sprites[data.hash(p)]
     var act
     loop _,a in spr {
         if (a ?? :table) && (tag(a) == :action) && (a.name ?? action) {
@@ -88,11 +88,11 @@ func sprite_box (path, action) {
     }
     ifs {
         act == nil => nil
-        act.hitbox && (#act.hitbox == 4) => [act.hitbox@0, act.hitbox@1, act.hitbox@2, act.hitbox@3]
+        act.hitbox && (#act.hitbox == 4) => [act.hitbox[0], act.hitbox[1], act.hitbox[2], act.hitbox[3]]
         else => {
             val sz = act.size || [32, 32]
-            val x, y = if act.hitbox => (act.hitbox@0, act.hitbox@1) => (0, 0)
-            [x, y, sz@0 - x, sz@1 - y]
+            val x, y = if act.hitbox => (act.hitbox[0], act.hitbox[1]) => (0, 0)
+            [x, y, sz[0] - x, sz[1] - y]
         }
     }
 }
@@ -100,11 +100,11 @@ func sprite_box (path, action) {
 ;; The hitbox of an action of a sprite: its width and height. The action
 ;; nil is the one that a new sprite has: "default", or else the first one.
 func sprite_hitbox (path, action) {
-    val p = if path@0 == '/' => path => ("/" ++ path)
-    if sprites@(data.hash(p)) == nil {
-        set sprites@(data.hash(p)) = data.load(p)
+    val p = if path[0] == '/' => path => ("/" ++ path)
+    if sprites[data.hash(p)] == nil {
+        set sprites[data.hash(p)] = data.load(p)
     }
-    val spr = sprites@(data.hash(p))
+    val spr = sprites[data.hash(p)]
     var act
     loop _,a in spr {
         if (a ?? :table) && (tag(a) == :action) {
@@ -126,11 +126,11 @@ func sprite_hitbox (path, action) {
     }
     ifs {
         act == nil   => (nil, nil)       ;; no such action: no change
-        act.hitbox && (#act.hitbox == 4) => (act.hitbox@2, act.hitbox@3)
+        act.hitbox && (#act.hitbox == 4) => (act.hitbox[2], act.hitbox[3])
         else => {
             val sz = act.size || [32, 32]
-            val x, y = if act.hitbox => (act.hitbox@0, act.hitbox@1) => (0, 0)
-            (sz@0 - x, sz@1 - y)
+            val x, y = if act.hitbox => (act.hitbox[0], act.hitbox[1]) => (0, 0)
+            (sz[0] - x, sz[1] - y)
         }
     }
 }
@@ -138,11 +138,11 @@ func sprite_hitbox (path, action) {
 ;; An action of a sprite, as its data has it (a mirror action has the
 ;; frames of the other): its number of frames, fps, loops, and loop frame.
 func sprite_action (path, name) {
-    val p = if path@0 == '/' => path => ("/" ++ path)
-    if sprites@(data.hash(p)) == nil {
-        set sprites@(data.hash(p)) = data.load(p)
+    val p = if path[0] == '/' => path => ("/" ++ path)
+    if sprites[data.hash(p)] == nil {
+        set sprites[data.hash(p)] = data.load(p)
     }
-    val spr = sprites@(data.hash(p))
+    val spr = sprites[data.hash(p)]
     var act
     loop _,a in spr {
         if (a ?? :table) && (tag(a) == :action) && (a.name ?? name) {
@@ -214,10 +214,10 @@ func anim_done (a) {
 ;; parts; the steps only index it.
 pin acts = []
 func act_node (t, k) {
-    if t@k == nil {
-        set t@k = [text = (if t.text => (t.text ++ "-") => "") ++ to.string(k, true)]
+    if t[k] == nil {
+        set t[k] = [text = (if t.text => (t.text ++ "-") => "") ++ to.string(k, true)]
     }
-    t@k
+    t[k]
 }
 func action_name (a, b, c) {
     var n = act_node(acts, a)

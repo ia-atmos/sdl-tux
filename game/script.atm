@@ -49,10 +49,10 @@ func script.truthy (v) {
 ;; `state.treasure` -> the value at that path, or nil
 func script.lookup (env, path) {
     val ks = vector.slices(path, ".")
-    var v = env.globals@(key(ks@0))
+    var v = env.globals[key(ks[0])]
     loop i in (1, #ks) {
         until v == nil
-        set v = if v ?? :table => v@(key(ks@i)) => nil
+        set v = if v ?? :table => v[key(ks[i])] => nil
     }
     v
 }
@@ -60,29 +60,29 @@ func script.lookup (env, path) {
 func script.assign (env, path, v) {
     val ks = vector.slices(path, ".")
     if #ks == 1 {
-        set env.globals@(key(ks@0)) = v
+        set env.globals[key(ks[0])] = v
     } else {
-        var t = env.globals@(key(ks@0))
+        var t = env.globals[key(ks[0])]
         loop i in (1, #ks - 1) {
-            set t = t@(key(ks@i))
+            set t = t[key(ks[i])]
         }
         if t !? :table {
             throw :tux.script, "cannot assign to " ++ path
         }
-        set t@(key(ks@(#ks-1))) = v
+        set t[key(ks[#ks-1])] = v
     }
 }
 
 ;; The object named in a call: "Tux", "sector.Camera", "sector.settings".
 func script.object (env, name) {
-    val n = if name ?? :sector => to.tag(to.string(name, true)@(7, #), :name) => name
-    env.objects@n || throw :tux.script, to.stringf("unknown object %s", name)
+    val n = if name ?? :sector => to.tag(to.string(name, true)[7, #], :name) => name
+    env.objects[n] || throw :tux.script, to.stringf("unknown object %s", name)
 }
 
 func script.args (env, e, from) {
     val args = []
     loop i in (from, #e) {
-        set args@+ = script.eval(env, e@i)
+        set args[+] = script.eval(env, e[i])
     }
     args
 }
@@ -91,28 +91,28 @@ func script.eval (env, e) {
     if e !? :table {
         return e
     }
-    match e@0 {
-        :get     => script.lookup(env, e@1)
+    match e[0] {
+        :get     => script.lookup(env, e[1])
         :call    => {
-            val o = script.object(env, e@1)
-            val m = o@(e@2) || throw :tux.script, to.stringf("unknown method %s.%s", e@1, e@2)
+            val o = script.object(env, e[1])
+            val m = o[e[2]] || throw :tux.script, to.stringf("unknown method %s.%s", e[1], e[2])
             m(script.args(env, e, 3))
         }
         :do      => {
-            val f = env.funcs@(e@1) || throw :tux.script, to.stringf("unknown function %s", e@1)
+            val f = env.funcs[e[1]] || throw :tux.script, to.stringf("unknown function %s", e[1])
             f(script.args(env, e, 2))
         }
-        :cond    => if script.truthy(script.eval(env, e@1)) => script.eval(env, e@2) => script.eval(env, e@3)
+        :cond    => if script.truthy(script.eval(env, e[1])) => script.eval(env, e[2]) => script.eval(env, e[3])
         :op      => {
-            val op = e@1
+            val op = e[1]
             ifs {
-                op == :not => !script.truthy(script.eval(env, e@2))
-                op == :neg => -script.eval(env, e@2)
-                op == :and => script.truthy(script.eval(env, e@2)) && script.truthy(script.eval(env, e@3))
-                op == :or  => script.truthy(script.eval(env, e@2)) || script.truthy(script.eval(env, e@3))
+                op == :not => !script.truthy(script.eval(env, e[2]))
+                op == :neg => -script.eval(env, e[2])
+                op == :and => script.truthy(script.eval(env, e[2])) && script.truthy(script.eval(env, e[3]))
+                op == :or  => script.truthy(script.eval(env, e[2])) || script.truthy(script.eval(env, e[3]))
                 else => {
-                    val a = script.eval(env, e@2)
-                    val b = script.eval(env, e@3)
+                    val a = script.eval(env, e[2])
+                    val b = script.eval(env, e[3])
                     match op {
                         :eq   => (a ?? b)
                         :ne   => (a !? b)
@@ -126,33 +126,33 @@ func script.eval (env, e) {
                         :div  => a / b
                         :bor  => bit.or(a, b)
                         :band => bit.and(a, b)
-                        :in   => (b ?? :table) && (b@(if a ?? :bytes => key(a) => a) != nil)
+                        :in   => (b ?? :table) && (b[if a ?? :bytes => key(a) => a] != nil)
                         else => throw :tux.script, to.stringf("unknown operator %s", op)
                     }
                 }
             }
         }
-        else => throw :tux.script, "unknown expression " ++ to.string(e@0)
+        else => throw :tux.script, "unknown expression " ++ to.string(e[0])
     }
 }
 
 ;; A sequence of statements.
 task script.Block (env, list) {
     loop _,s in list {
-        match s@0 {
+        match s[0] {
             :wait    => {
-                val secs = script.eval(env, s@1)
+                val secs = script.eval(env, s[1])
                 val t = SP.game_time() + secs
                 await :scripts until t < SP.game_time()
             }
             :if    => {
-                if script.truthy(script.eval(env, s@1)) {
-                    await script.Block(env, s@2)
+                if script.truthy(script.eval(env, s[1])) {
+                    await script.Block(env, s[2])
                 } else {
-                    await script.Block(env, s@3)
+                    await script.Block(env, s[3])
                 }
             }
-            :set    => script.assign(env, s@1, script.eval(env, s@2))
+            :set    => script.assign(env, s[1], script.eval(env, s[2]))
             else  => script.eval(env, s)
         }
     }

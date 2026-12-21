@@ -71,7 +71,7 @@ func near (o, push_strength) {
             if distance > 1.0 {
                 val force = math.min(push_strength / (distance * distance), 200.0)
                 val inv = 1.0 / math.sqrt((dx * dx) + (dy * dy))   ;; `glm::normalize`
-                set ret@+ = [o=n, ax=(dx * inv) * force, ay=(dy * inv) * force, d=distance]
+                set ret[+] = [o=n, ax=(dx * inv) * force, ay=(dy * inv) * force, d=distance]
             }
         }
     }
@@ -85,16 +85,16 @@ func near (o, push_strength) {
 task Explosion (life, x, y, push_strength) {
     val sprite = "images/objects/explosion/explosion.sprite"
     val box = SP.sprite_box(sprite, "default")
-    val o = O.obj_new(x, y, box@2, box@3, O.COL.MOVING, O.KIND.OTHER)
+    val o = O.obj_new(x, y, box[2], box[3], O.COL.MOVING, O.KIND.OTHER)
     val id = o.id
     ;; centered at its position
     CO.set_pos(o, o.box.x - (R.middle_x(o.box) - o.box.x), o.box.y - (R.middle_y(o.box) - o.box.y))
     val l = O.look_new(sprite, x, y, O.LAYER_OBJECTS + 40)
     O.look_obj(l, o)
     set pub = [resp=O.HIT.ABORT, kind=:explosion]
-    set life.byid@id = pub
+    set life.byid[id] = pub
     defer {
-        set life.byid@id = nil
+        set life.byid[id] = nil
         O.obj_del(o)
         O.look_del(l)
     }
@@ -117,7 +117,7 @@ task Explosion (life, x, y, push_strength) {
                         P.add_velocity(n.ax, n.ay)
                     }
                 } else {
-                    val t = life.byid@(n.o.id)
+                    val t = life.byid[n.o.id]
                     if t {
                         match t.kind {
                             :badguy => {
@@ -147,12 +147,12 @@ task Explosion (life, x, y, push_strength) {
         } with {
             ;; `Explosion::collision`, in the first frames of its sprite
             loop e on :hit until a.idx <= 8 {
-                if e@0 == O.PLAYER {
+                if e[0] == O.PLAYER {
                     if !P.p.stone {
                         P.kill(false)
                     }
                 } else {
-                    val t = life.byid@(e@0)
+                    val t = life.byid[e[0]]
                     if t && (t.kind == :badguy) {
                         emit @t :kill_fall
                     }
@@ -466,7 +466,7 @@ var func collision_player (b :Bad, bits) {
     ;; the player carries a badguy: both die (the carried one is let
     ;; go twice, as the original: by itself, and by `stop_grabbing`)
     val g = P.p.grabbed
-    val tg = g && b.life.byid@(g.id)
+    val tg = g && b.life.byid[g.id]
     if tg && (tg.kind == :badguy) {
         emit @tg :ungrab [P.p.dir]
         P.ungrab_object()          ;; `stop_grabbing`
@@ -486,7 +486,7 @@ var func collision (b :Bad, other, bits) {
     if held(b) {
         return O.HIT.FORCE
     }
-    val t = b.life.byid@other
+    val t = b.life.byid[other]
     if t && (t.kind == :badguy) {
         if active(t) && (O.obj_of(other).group == O.COL.MOVING) {
             return collision_badguy(b, t, bits)
@@ -647,7 +647,7 @@ func hurt (b) {
 
 ;; whether the first tile of a ray is a slope
 func slope_hit (r) {
-    (r.tile != nil) && (r.tile < CO.sec.count) && (bit.and(CO.sec.attrs@(r.tile), CO.TILE_SLOPE) != 0)
+    (r.tile != nil) && (r.tile < CO.sec.count) && (bit.and(CO.sec.attrs[r.tile], CO.TILE_SLOPE) != 0)
 }
 
 ;; `BadGuy::might_fall(height)`: over a ledge, by raycasts; down a slope
@@ -665,7 +665,7 @@ func might_fall (b, height) {
             return true
         }
         if slope_hit(r) {
-            val dir = CO.sec.datas@(r.tile)
+            val dir = CO.sec.datas[r.tile]
             val d = bit.and(dir, CO.DIR_MASK)
             val south = (d == CO.SOUTHWEST) || (d == CO.SOUTHEAST)
             val east = (d == CO.NORTHEAST) || (d == CO.SOUTHEAST)
@@ -777,9 +777,9 @@ task BadGuy (life, objs, o, cls, uid) {
     ;; what the others read of it
     set pub = [resp=O.HIT.FORCE, kind=:badguy, freezable=cls.freezable,
                can_break=false, cls=cls.tag, walks=(cls.tag ?? :Bad.Walking)]
-    set life.byid@id = pub
+    set life.byid[id] = pub
     defer {
-        set life.byid@id = nil
+        set life.byid[id] = nil
         O.obj_del(ob)
         O.look_del(l)
     }
@@ -869,7 +869,7 @@ task BadGuy (life, objs, o, cls, uid) {
                 ::squished::
                 loop {
                     water_update(b)
-                    until SP.timer_check(how@0)
+                    until SP.timer_check(how[0])
                     O.physic_move(b.o)
                     set b.on_ground = false
                     await :update
@@ -902,15 +902,15 @@ task BadGuy (life, objs, o, cls, uid) {
         }
     } with {
         loop e on :solid {
-            collision_solid(b, e@0, e@1, e@2)
+            collision_solid(b, e[0], e[1], e[2])
         }
     } with {
         loop e on :tile {
-            collision_tile(b, e@0)
+            collision_tile(b, e[0])
         }
     } with {
         loop e on :hit {
-            set pub.resp = collision(b, e@0, e@1)
+            set pub.resp = collision(b, e[0], e[1])
         }
     } with {
         loop on :kill_fall {
@@ -918,11 +918,11 @@ task BadGuy (life, objs, o, cls, uid) {
         }
     } with {
         loop e on :grab {
-            grab(b, e@0, e@1, e@2)
+            grab(b, e[0], e[1], e[2])
         }
     } with {
         loop e on :ungrab {
-            ungrab(b, e@0)
+            ungrab(b, e[0])
         }
     }
 }
