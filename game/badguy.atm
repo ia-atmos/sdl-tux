@@ -777,7 +777,7 @@ task BadGuy (life, objs, o, cls, uid) {
         O.look_del(l)
     }
 
-    val start_dir = match data.key(o.direction) {
+    val start_dir = match o.direction {
         :left  => :left
         :right => :right
         else   => :auto

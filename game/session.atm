@@ -77,10 +77,10 @@ func tile_field (s, key) {
 
 ;; The contents of a bonus block by the data of its tile
 ;; (`get_content_by_data`); an invalid one is a coin.
-pin BONUS_DATA = ["coin", "coin", "firegrow", "star", "1up", "icegrow",
-                  "light", "trampoline", "portabletrampoline", "rock", "rain",
-                  "explode", "potion", "airgrow", "earthgrow", "light-on",
-                  "retrogrow", "retrostar"]
+pin BONUS_DATA = [:coin, :coin, :firegrow, :star, :1up, :icegrow,
+                  :light, :trampoline, :portabletrampoline, :rock, :rain,
+                  :explode, :potion, :airgrow, :earthgrow, :light.on,
+                  :retrogrow, :retrostar]
 
 ;; The hits of a bonus block by its type (`get_default_hit_counter`).
 pin BONUS_HITS = [orange=3, purple=5]
@@ -380,8 +380,8 @@ task Flower (life, x, y, bonus) {
 pin GROWS = [firegrow=BONUS.FIRE, icegrow=BONUS.ICE, airgrow=BONUS.AIR, earthgrow=BONUS.EARTH]
 
 ;; A bonus block (`BonusBlock`): the player hits it from below, and it
-;; gives what it has, and bounces. `o` has its `contents` (as the strings
-;; of the original), `hits` (0 is infinite), `script`, `sprite`, and the
+;; gives what it has, and bounces. `o` has its `contents` (a tag, as the
+;; names of the original), `hits` (0 is infinite), `script`, `sprite`, and the
 ;; height `h` of its box: 32.1, as `Block` makes it, or 32, the hitbox of
 ;; its sprite, when the type of the block changes the sprite
 ;; (`MovingSprite::on_type_change`). The images of the blocks are all of
@@ -397,14 +397,14 @@ task BonusBlock (life, objs, scripts, env, x, y, o) {
     ;; `BonusBlock::try_open`: it gives what it has, and bounces; gives true
     ;; when it is empty
     val func open () {
-        match data.key(o.contents) {
+        match o.contents {
             :coin => {
                 spawn @objs O.BouncyCoin(x, b.o.box.y, true, "images/objects/coin/coin.sprite")
                 set O.status.coins = math.min(O.status.coins + 1, 9999)
             }
             :script => nil
             else => {
-                val bonus = GROWS@(data.key(o.contents))
+                val bonus = GROWS@(o.contents)
                 if bonus {
                     ;; `raise_growup_bonus`, away from the player
                     val left = R.middle_x(P.p.o.box) > R.middle_x(b.o.box)
@@ -414,7 +414,7 @@ task BonusBlock (life, objs, scripts, env, x, y, o) {
                         spawn @objs Flower(life, x, b.o.box.y, bonus)
                     }
                 } else {
-                    val c = o.contents
+                    val c = to.string(o.contents, true)
                     `fprintf(stderr, "bonus block: contents not done: %s\n", $c:text);`
                 }
             }
@@ -548,22 +548,22 @@ task Brick (life, objs, x, y, o) {
 
 ;; A bonus block of a level, as its fields give it.
 func bonus_of_level (o) {
-    var c = "coin"
+    var c = :coin
     if o.data != nil {
-        set c = BONUS_DATA@(o.data) || "coin"
+        set c = BONUS_DATA@(o.data) || :coin
     }
     if o.contents {
         set c = o.contents
     }
-    val spr = if o.type => ("images/objects/bonus_block/" ++ o.type ++ "block.sprite")
+    val spr = if o.type => ("images/objects/bonus_block/" ++ to.string(o.type, true) ++ "block.sprite")
                         => "images/objects/bonus_block/bonusblock.sprite"
-    [contents=c, hits=o.count || BONUS_HITS@(data.key(o.type)) || 1,
+    [contents=c, hits=o.count || BONUS_HITS@(o.type) || 1,
      script=o.script, sprite=o.sprite || spr, h=if o.sprite => 32.1 => 32]
 }
 
 ;; A bonus block of a tile, as its data gives it.
 func bonus_of_tile (d) {
-    [contents=BONUS_DATA@(tile_field(d, "data") || 0) || "coin", hits=1,
+    [contents=BONUS_DATA@(tile_field(d, "data") || 0) || :coin, hits=1,
      sprite=tile_field(d, "sprite") || "images/objects/bonus_block/bonusblock.sprite",
      h=if tile_field(d, "sprite") => 32.1 => 32]
 }
@@ -693,7 +693,7 @@ task SequenceTrigger (life, o) {
         set life.byid@id = nil
         O.obj_del(ob)
     }
-    val seq = if o.sequence => SEQS@(data.key(o.sequence)) => SEQ.END
+    val seq = if o.sequence => SEQS@(o.sequence) => SEQ.END
     loop {
         await Touched()
         P.trigger_sequence(seq)

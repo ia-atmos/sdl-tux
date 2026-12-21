@@ -8,7 +8,7 @@
 ;; The images come from the data of the official game:
 ;; $TUX_ASSETS (default: ../official/supertux/data).
 
-import math, os, vector, to
+import math, os, vector
 
 val data       = (import "data.atm").data
 val map_offset = (import "object.atm").map_offset
@@ -179,7 +179,7 @@ func view.build (sec, strf) {
                     }
                     val main = img(o.image || "images/background/misc/transparent_up.png")
                     val top, bot = img(o.image_top), img(o.image_bottom)
-                    val al = match (o.alignment && to.tag(o.alignment, :name)) {
+                    val al = match o.alignment {
                         :left    => DR.ALIGN.LEFT
                         :right   => DR.ALIGN.RIGHT
                         :top     => DR.ALIGN.TOP
@@ -206,7 +206,7 @@ func view.build (sec, strf) {
                 :gradient => {
                     val t0, t1, t2, t3 = view.color(o.top_color, 0)
                     val b0, b1, b2, b3 = view.color(o.bottom_color, 0)
-                    val dir = match (o.direction && to.tag(o.direction, :name)) {
+                    val dir = match o.direction {
                         :horizontal         => DR.GRADIENT.HORIZONTAL
                         :horizontal_sector  => DR.GRADIENT.HORIZONTAL_SECTOR
                         :vertical_sector    => DR.GRADIENT.VERTICAL_SECTOR

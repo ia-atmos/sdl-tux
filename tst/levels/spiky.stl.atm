@@ -20,7 +20,7 @@
         ],
         :background [
             color = [1, 1, 1],
-            alignment = "bottom",
+            alignment = :bottom,
             speed = 0,
             image_top = "/images/background/misc/transparent_up.png",
             image = "/images/background/antarctic/snow_panorama.png",
@@ -52,7 +52,7 @@
         :spiky [z_pos = 50, x = 7968, y = 832, glinting = true],
         :sspiky [
             z_pos = 50,
-            direction = "left",
+            direction = :left,
             x = 7232,
             y = 704,
             glinting = true,
@@ -4281,6 +4281,6 @@
         ],
         :sspiky [x = 700, y = 600],
         :spiky [x = 1300, y = 600],
-        :sspiky [x = 2000, y = 500, direction = "right"],
+        :sspiky [x = 2000, y = 500, direction = :right],
     ],
 ]

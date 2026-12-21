@@ -24,14 +24,14 @@
         :ambient_light [color = [1, 1, 1]],
         :background [
             color = [1, 1, 1],
-            alignment = "bottom",
+            alignment = :bottom,
             speed = 0,
             image = "/images/background/antarctic/snow_panorama.png",
             z_pos = -290,
         ],
         :background [
             color = [1, 1, 1],
-            alignment = "bottom",
+            alignment = :bottom,
             speed = 0.01,
             speed_y = 0,
             image = "/images/background/antarctic/ice_floes_back.png",
@@ -40,7 +40,7 @@
         ],
         :background [
             color = [1, 1, 1],
-            alignment = "bottom",
+            alignment = :bottom,
             speed = 0.03,
             speed_y = 0,
             image = "/images/background/antarctic/ice_floes_front.png",

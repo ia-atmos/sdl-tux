@@ -13,7 +13,7 @@
         :ambient_light [color = [1, 1, 1]],
         :background [
             color = [1, 1, 1],
-            alignment = "bottom",
+            alignment = :bottom,
             speed = 0,
             image_top = "/images/background/misc/transparent_up.png",
             image = "/images/background/antarctic/snow_panorama.png",
@@ -22,7 +22,7 @@
         :background [
             scroll_offset_y = 10,
             color = [1, 1, 1],
-            alignment = "bottom",
+            alignment = :bottom,
             speed = 0.03,
             speed_y = 0,
             image = "/images/background/antarctic/ice_floes_front.png",
@@ -37,7 +37,7 @@
         ],
         :background [
             color = [1, 1, 1],
-            alignment = "bottom",
+            alignment = :bottom,
             speed = 0.01,
             speed_y = 0,
             image = "/images/background/antarctic/ice_floes_back.png",
@@ -176,7 +176,7 @@
             name = "boss",
             z_pos = 50,
             dead_script = "Tux.trigger_sequence(\x22fireworks\x22);",
-            direction = "auto",
+            direction = :auto,
             sprite = "/images/creatures/yeti/yeti.sprite",
             x = 96,
             y = 384,

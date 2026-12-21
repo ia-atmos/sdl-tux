@@ -20,7 +20,7 @@
         ],
         :background [
             color = [1, 1, 1],
-            alignment = "bottom",
+            alignment = :bottom,
             speed = 0,
             image_top = "/images/background/misc/transparent_up.png",
             image = "/images/background/antarctic/snow_panorama.png",
@@ -49,7 +49,7 @@
         :gradient [top_color = [0.5, 0.7, 1], bottom_color = [1, 1, 1]],
         :mriceblock [
             z_pos = 50,
-            direction = "left",
+            direction = :left,
             x = 3168,
             y = 608,
             glinting = false,

@@ -109,6 +109,11 @@ VECTORS_IN = {
 # Fields with a script in Squirrel, in levels and worldmaps.
 SCRIPTS = { 'script', 'init-script' }
 
+# Fields of levels and worldmaps whose value is a word of a fixed set (a
+# category): written as a tag, its `-` as `.` (`"ice-krosh"` is
+# `:ice.krosh`), where the word enters (atmos-deep, 2026-12-21).
+CATEGORIES = { 'alignment', 'direction', 'contents', 'type', 'sequence' }
+
 # Parents whose sublists are objects, by position, and not fields.
 # A `None` means all sublists, except the listed fields.
 OBJECTS = {
@@ -268,6 +273,9 @@ def field_to_atm (name, rest, ext, path):
     if all(is_scalar(v) for v in rest) and not is_vector(ext, name):
         assert len(rest) <= 1, (path, 'not in VECTORS', len(rest))
         if len(rest) == 1:
+            if (name in CATEGORIES) and ext in ('.stl', '.stwm') \
+                    and isinstance(rest[0], str) and not isinstance(rest[0], Sym):
+                return Tag(rest[0].replace('-', '.'))
             return scalar_to_atm(rest[0])
     t = Tab()
     body_to_atm(t, name, rest, ext, path)
@@ -389,8 +397,10 @@ def atm_read (src):
         elif k == 'id':
             return {'true':True, 'false':False}[s]
         elif k == 'tag':
-            assert nxt() == ('sym','['), ('tag with no table', s)
-            return table(s[1:])
+            if nxt(True) == ('sym','['):
+                nxt()
+                return table(s[1:])
+            return Tag(s[1:])           # a category
         else:
             assert s == '[', ('invalid data', s)
             return table(None)
@@ -437,6 +447,8 @@ def obj_to_sexp (t):
 def field_to_sexp (k, v):
     if isinstance(v, Tab):
         return [name_to_sexp(k)] + body_to_sexp(v)
+    if isinstance(v, Tag):
+        return [name_to_sexp(k), v.replace('.', '-')]
     return [name_to_sexp(k), v]
 
 # The original, with the accepted losses applied: the names with `-`,

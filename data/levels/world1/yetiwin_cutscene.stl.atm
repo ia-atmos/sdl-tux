@@ -417,7 +417,7 @@
         :ambient_light [color = [1, 1, 1]],
         :background [
             color = [1, 1, 1],
-            alignment = "bottom",
+            alignment = :bottom,
             speed = 0,
             speed_y = 0.01,
             image = "/images/background/antarctic/snow_panorama.png",

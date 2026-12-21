@@ -20,7 +20,7 @@
         ],
         :background [
             color = [1, 1, 1],
-            alignment = "bottom",
+            alignment = :bottom,
             speed = 0,
             image_top = "/images/background/misc/transparent_up.png",
             image = "/images/background/antarctic/snow_panorama.png",
@@ -4273,7 +4273,7 @@
         ],
         :bouncingsnowball [x = 600, y = 600],
         :flyingsnowball [x = 900, y = 560],
-        :bouncingsnowball [x = 1300, y = 600, direction = "right"],
+        :bouncingsnowball [x = 1300, y = 600, direction = :right],
         :flyingsnowball [x = 1700, y = 600],
     ],
 ]
