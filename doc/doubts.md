@@ -179,9 +179,9 @@ and why.
   with `++` where a flat key is needed (the original's names, a lookup
   in a file), which is the case here: an action is found by its name in
   the sprite file, a mirror or a clone action names another action by
-  text, and the names of Tux are not a full product of their parts (a
-  bonus lacks some actions; `"slidegrow"`, `"walljump"`, `"stone"` have
-  no direction or no prefix). (b) would rewrite the reader of the
+  text, and the names of Tux are not a full product of their parts
+  (`"grow-right"`, `"slidegrow-left"` have no prefix, `"earth-stone"` no
+  direction, `"gameover"` neither). (b) would rewrite the reader of the
   sprites and every `set_action` for the same lookup; (c) is a name
   built by code (T3).
 
