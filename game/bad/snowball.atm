@@ -10,7 +10,7 @@ set B.BADGUYS.smartball = [tag=:Bad.Walking.Snowball, name="smartball",
 
 ;; `SnowBall::collision_squished`
 var func B.collision_squished (b :Bad.Walking.Snowball) {
-    B.set_action(b, "squished-" ++ B.face(b))
+    B.set_action(b, B.facing(b, :squished))
     B.kill_squished(b)
     true
 }

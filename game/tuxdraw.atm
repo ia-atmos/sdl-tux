@@ -18,7 +18,7 @@ val K = import "controller.atm"
 val TS = import "sprite.atm"
 val O = import "object.atm"
 
-val IDLE_STAGES = ["stand", "scratch", "idle"]
+val IDLE_STAGES = [:stand, :scratch, :idle]
 val LOOPS_CONTINUED = -100          ;; `Sprite::LOOPS_CONTINUED`
 val TIME_UNTIL_IDLE = 5000
 val MAX_RUN_XM = 320.0
@@ -60,8 +60,8 @@ func enable (d) {
 
 ;; whether an action is one of the idle ones
 func has_idle (action) {
-    loop _,s in IDLE_STAGES {
-        if vector.find(action, "-" ++ s ++ "-") {
+    loop _,s in ["-stand-", "-scratch-", "-idle-"] {      ;; the parts of IDLE_STAGES
+        if vector.find(action, s) {
             return true
         }
     }
@@ -74,21 +74,22 @@ func choose () {
     val p = P.p
     val vx, vy = P.vx(), P.vy()
     val prefix = match p.bonus {
-        P.BONUS.GROWUP => "big"
-        P.BONUS.FIRE   => "fire"
-        P.BONUS.ICE    => "ice"
-        P.BONUS.AIR    => "air"
-        P.BONUS.EARTH  => "earth"
-        else           => "small"
+        P.BONUS.GROWUP => :big
+        P.BONUS.FIRE   => :fire
+        P.BONUS.ICE    => :ice
+        P.BONUS.AIR    => :air
+        P.BONUS.EARTH  => :earth
+        else           => :small
     }
-    val postfix = if !p.swimming && !p.water_jump {
-        if p.dir == :right => "-right" => "-left"
+    val dir = if !p.swimming && !p.water_jump {
+        if p.dir == :right => :right => :left
     } else {
-        if (math.abs(p.swimming_angle) <= (math.pi / 2)) || (p.water_jump && (math.abs(vx) < 10.0)) => "-right" => "-left"
+        if (math.abs(p.swimming_angle) <= (math.pi / 2)) || (p.water_jump && (math.abs(vx) < 10.0)) => :right => :left
     }
     val cur = current()
+    ;; the name of an action of Tux by its parts (`"small-walk-right"`)
     val func act (name) {
-        prefix ++ "-" ++ name ++ postfix
+        SP.action_name(prefix, name, dir)
     }
 
     ;; set Tux sprite action
@@ -99,27 +100,27 @@ func choose () {
         }
         p.growing => {
             val action = ifs {
-                p.swimming || p.water_jump => "swimgrow"
-                p.sliding  => "slidegrow"
-                p.climbing => "climbgrow"
-                else       => "grow"
+                p.swimming || p.water_jump => :swimgrow
+                p.sliding  => :slidegrow
+                p.climbing => :climbgrow
+                else       => :grow
             }
-            set_action(action ++ postfix, LOOPS_CONTINUED)
+            set_action(SP.action_name(action, dir), LOOPS_CONTINUED)
         }
         p.stone => set_action("earth-stone", -1)
         p.climbing => {
-            set_action(act("climb"), -1)
+            set_action(act(:climb), -1)
             if (vx == 0) && (vy == 0) {
                 pause()
             }
         }
-        p.backflipping => set_action(act("backflip"), -1)
+        p.backflipping => set_action(act(:backflip), -1)
         p.sliding => {
             if p.jumping || p.is_slidejump_falling {
-                set_action(act("slidejump"), -1)
+                set_action(act(:slidejump), -1)
             } else {
-                val was_growing_before = (cur@(0, 9) ?? ("slidegrow"))     ;; idiom-ok tag-not-string: a prefix of the name of an action of the sprite file
-                set_action(act("slide"), -1)
+                val was_growing_before = (cur ?? SP.action_name(:slidegrow, :left)) || (cur ?? SP.action_name(:slidegrow, :right))
+                set_action(act(:slide), -1)
                 if p.was_crawling_before_slide || was_growing_before {
                     ;; `Sprite::set_frame(get_frames())`: skip the "duck"
                     ;; animation
@@ -128,40 +129,40 @@ func choose () {
                 }
             }
         }
-        p.duck && P.is_big() && !p.swimming && !p.crawl && !p.stone => set_action(act("duck"), -1)
+        p.duck && P.is_big() && !p.swimming && !p.crawl && !p.stone => set_action(act(:duck), -1)
         p.crawl => {
             if p.on_ground_flag {
-                set_action(act("crawl"), -1)
+                set_action(act(:crawl), -1)
                 if vx != 0.0 => resume() => pause()
             } else {
-                set_action(act("slidejump"), -1)
+                set_action(act(:slidejump), -1)
             }
         }
         SP.timer_started(p.skidding_timer) && !SP.timer_check(p.skidding_timer) && !p.swimming => {
-            set_action(act("skid"), -1)
+            set_action(act(:skid), -1)
         }
         SP.timer_started(p.kick_timer) && !SP.timer_check(p.kick_timer) && !p.swimming && !p.water_jump => {
-            set_action(act("kick"), -1)
+            set_action(act(:kick), -1)
         }
         (p.wants_buttjump || p.does_buttjump) && P.is_big() && !p.water_jump => {
-            set_action(act(if p.buttjump_stomp => "stomp" => "buttjump"), 1)
+            set_action(act(if p.buttjump_stomp => :stomp => :buttjump), 1)
         }
         (K.hold(p.controller, K.CONTROL.LEFT) || K.hold(p.controller, K.CONTROL.RIGHT)) && p.can_walljump => {
-            set_action(prefix ++ "-walljump" ++ (if p.on_left_wall => "-left" => "-right"), 1)
+            set_action(SP.action_name(prefix, :walljump, if p.on_left_wall => :left => :right), 1)
         }
         !p.on_ground_flag || (p.fall_mode != :on_ground) => {
             if (vx != 0) || (p.fall_mode != :on_ground) {
                 if p.swimming || p.water_jump {
                     ifs {
-                        (math.sqrt((vx * vx) + (vy * vy)) < 50.0) => set_action(act("float"), -1)
-                        p.water_jump   => set_action(act("swimjump"), -1)
-                        p.swimboosting => set_action(act("boost"), -1)
-                        else           => set_action(act("swim"), -1)
+                        (math.sqrt((vx * vx) + (vy * vy)) < 50.0) => set_action(act(:float), -1)
+                        p.water_jump   => set_action(act(:swimjump), -1)
+                        p.swimboosting => set_action(act(:boost), -1)
+                        else           => set_action(act(:swim), -1)
                     }
                 } else {
                     ifs {
-                        vy > 0  => set_action(act("fall"), -1)
-                        vy <= 0 => set_action(act("jump"), -1)
+                        vy > 0  => set_action(act(:fall), -1)
+                        vy <= 0 => set_action(act(:jump), -1)
                     }
                 }
             }
@@ -207,7 +208,7 @@ func choose () {
             }
         }
         else => {
-            set_action(act(if math.abs(vx) >= (MAX_RUN_XM - 3) => "run" => "walk"), -1)
+            set_action(act(if math.abs(vx) >= (MAX_RUN_XM - 3) => :run => :walk), -1)
             set p.fancy_idle_active = false
         }
     }

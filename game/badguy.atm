@@ -203,10 +203,17 @@ func colgroup (b, g) {
     group(b, g)
 }
 
-;; The name of the direction, as in the names of the actions (`"left"`),
+;; The name of an action by the direction (`"left"`), after a part
+;; (`"squished-left"`), or before one (`"left-up"`): made once (SP.action_name);
 ;; and the other direction.
 func face (b) {
-    to.string(b.dir, true)
+    SP.action_name(b.dir)
+}
+func facing (b, part) {
+    SP.action_name(part, b.dir)
+}
+func faced (b, part) {
+    SP.action_name(b.dir, part)
 }
 func back (d) {
     if d == :left => :right => :left
@@ -922,7 +929,7 @@ task BadGuy (life, objs, o, cls, uid) {
 
 [BG=BG, BADGUYS=BADGUYS, uid_of=uid_of, Explosion=Explosion, BadGuy=BadGuy,
  vx=vx, vy=vy, set_vx=set_vx, set_vy=set_vy, set_ax=set_ax, set_ay=set_ay,
- gravity=gravity, group=group, colgroup=colgroup, face=face, back=back,
+ gravity=gravity, group=group, colgroup=colgroup, face=face, facing=facing, faced=faced, back=back,
  toward_player=toward_player, set_action=set_action, set_dir=set_dir,
  enter=enter, die=die, active=active, held=held, run_dead_script=run_dead_script, grab_move=grab_move,
  kill_squished=kill_squished, on_ground_hit=on_ground_hit,

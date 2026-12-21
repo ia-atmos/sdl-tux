@@ -81,7 +81,7 @@ var func B.collision_solid (b :Bad.Flying, bits, nx, ny) {
 
 ;; `FlyingSnowBall::collision_squished`: it falls, squished
 var func B.collision_squished (b :Bad.Flying) {
-    B.set_action(b, "squished-" ++ B.face(b))
+    B.set_action(b, B.facing(b, :squished))
     B.gravity(b, true)
     B.set_ay(b, 0)
     B.set_vy(b, 0)

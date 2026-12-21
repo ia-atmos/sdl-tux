@@ -2,7 +2,7 @@
 ;; actions, and their animation, which ends some behaviors in the original
 ;; (`Sprite::animation_done`); and the timers of the original.
 
-import string, math
+import string, math, to
 
 val D = import "data.atm"
 val data = D.data
@@ -207,7 +207,30 @@ func anim_done (a) {
     a.loops == 0
 }
 
+;; The name of an action as the sprite file writes it, its parts joined
+;; by `-` ("small-walk-right"), from its parts as tags (`:small`, `:walk`,
+;; `:right`): an action is a combination of settings (the author,
+;; 2026-12-21). The name is made once, the first time, and kept by its
+;; parts; the steps only index it.
+pin acts = []
+func act_node (t, k) {
+    if t@k == nil {
+        set t@k = [text = (if t.text => (t.text ++ "-") => "") ++ to.string(k, true)]
+    }
+    t@k
+}
+func action_name (a, b, c) {
+    var n = act_node(acts, a)
+    if b {
+        set n = act_node(n, b)
+    }
+    if c {
+        set n = act_node(n, c)
+    }
+    n.text
+}
+
 [time=time, step_begin=step_begin, game_time=game_time, timer=timer, timer_start=timer_start, timer_check=timer_check,
  timer_started=timer_started, timer_gone=timer_gone, timer_progress=timer_progress,
  sprite_box=sprite_box, sprite_hitbox=sprite_hitbox, sprite_action=sprite_action,
- anim_new=anim_new, anim_set=anim_set, anim_update=anim_update, anim_done=anim_done, Wait=Wait]
+ action_name=action_name, anim_new=anim_new, anim_set=anim_set, anim_update=anim_update, anim_done=anim_done, Wait=Wait]

@@ -17,7 +17,7 @@ set B.BADGUYS.mrbomb = [tag=:Bad.Walking.Bomb, name="mrbomb",
 func trigger (b) {
     val me = b.me
     emit @me :trigger
-    B.set_action(b, "ticking-" ++ B.face(b), 1)
+    B.set_action(b, B.facing(b, :ticking), 1)
     B.set_vx(b, 0)
     P.bounce()
     set b.o.portable = true     ;; `is_portable`, while ticking
@@ -120,7 +120,7 @@ var func B.grab (b :Bad.Walking.Bomb, x, y, d) {
     set b.o.portable = false
     if b.ph ?? ::ticking:: {
         ;; it faces the other way than Tux, its loops continued
-        val act = "ticking-" ++ B.face(b)
+        val act = B.facing(b, :ticking)
         set b.anim.name = act
         O.look_action(l, act, -100)
         B.colgroup(b, O.COL.DISABLED)

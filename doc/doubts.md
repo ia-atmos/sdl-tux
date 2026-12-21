@@ -173,7 +173,14 @@ and why.
   nested by their parts (`acts@:small@:walk@:right`) and the code
   indexes by the parts. (c) A tag per name (`:small.walk.right`), made
   from the parts at run time.
-- **Choice.** (a), at every site.
+- **Choice.** (a) with the author's addendum (2026-12-21: made once
+  where the parts first meet, kept, never per frame): `SP.action_name`
+  takes the parts as tags (`:small`, `:walk`, `:right`), builds the text
+  of the original the first time, and keeps it in a table nested by the
+  parts; the steps only index it. Every site that built a name with `++`
+  (Tux in `game/tuxdraw.atm`, the badguys through `B.face`, `B.facing`,
+  `B.faced`) goes through it; the literal names (`"gameover"`,
+  `"earth-stone"`, `"left"`) stay literals.
 - **Why.** The author (2026-12-21): actions are combinations of
   settings, not tags; nested tables where they fit, and a text built
   with `++` where a flat key is needed (the original's names, a lookup

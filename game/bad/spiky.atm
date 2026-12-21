@@ -15,7 +15,7 @@ set B.BADGUYS.sspiky = [tag=:Bad.Walking.Spiky.Sleeping, name="sspiky",
 ;; `SSpiky::initialize`
 var func B.initialize (b :Bad.Walking.Spiky.Sleeping) {
     B.set_vx(b, 0)
-    B.set_action(b, "sleeping-" ++ B.face(b))
+    B.set_action(b, B.facing(b, :sleeping))
 }
 
 ;; in reach of the player: 256 ahead, the height of the spiky
@@ -41,7 +41,7 @@ var task B.Phases (b :Bad.Walking.Spiky.Sleeping) {
         until P.is_alive() && in_reach(b)
         B.bad_active_update(b)
     }
-    B.set_action(b, "waking-" ++ B.face(b), 1)
+    B.set_action(b, B.facing(b, :waking), 1)
     B.bad_active_update(b)
     ::waking::
     loop {

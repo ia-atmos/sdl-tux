@@ -31,22 +31,21 @@ func portable (b) {
 ;; `MrIceBlock::set_state`: what changes at once when it enters a phase
 ;; (the timer of the flat one is in `Phases`)
 func effects (b, to) {
-    val d = B.face(b)
     match to {
         ::normal:: => {
-            B.set_action(b, d, -1)
+            B.set_action(b, B.face(b), -1)
             B.walk_initialize(b)
         }
-        ::stopped:: => B.set_action(b, "flat-" ++ d, -1)
+        ::stopped:: => B.set_action(b, B.facing(b, :flat), -1)
         ::kicked:: => {
             B.set_vx(b, if b.dir == :left => -500 => 500)
-            B.set_action(b, "flat-" ++ d, -1)
+            B.set_action(b, B.facing(b, :flat), -1)
             ;; we should slide above 1 block holes now: the size of
             ;; the box only (`m_bbox.set_size`), not of its
             ;; destination, which the collisions keep
             set b.o.box.w, b.o.box.h = 34.0, 31.8
         }
-        ::waking:: => B.set_action(b, "waking-" ++ d, 1)
+        ::waking:: => B.set_action(b, B.facing(b, :waking), 1)
         else => nil
     }
 }
@@ -140,7 +139,7 @@ var func B.collision_solid (b :Bad.Walking.Iceblock, bits, nx, ny) {
                 }
                 B.set_vx(b, -B.vx(b) * 0.975)
             }
-            B.set_action(b, "flat-" ++ B.face(b), -1)
+            B.set_action(b, B.facing(b, :flat), -1)
             if math.abs(B.vx(b)) < (b.walk_speed * 1.5) {
                 state(b, ::normal::)
             }
@@ -222,7 +221,7 @@ var func B.collision_player (b :Bad.Walking.Iceblock, bits) {
 var func B.grab (b :Bad.Walking.Iceblock, x, y, d) {
     B.grab_move(b, x, y)
     B.set_dir(b, d)
-    B.set_action(b, "flat-" ++ B.face(b), -1)
+    B.set_action(b, B.facing(b, :flat), -1)
     state(b, ::grabbed::)
     B.colgroup(b, O.COL.DISABLED)
     portable(b)

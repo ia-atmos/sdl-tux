@@ -19,10 +19,9 @@ var func B.initialize (b :Bad.Bouncing) {
 ;; `BouncingSnowball::active_update`
 var func B.active_update (b :Bad.Bouncing) {
     super()
-    val d = B.face(b)
     val act = b.anim.name
     if ((act ?? ("left-up")) || (act ?? ("right-up"))) && SP.anim_done(b.anim) {
-        B.set_action(b, d)
+        B.set_action(b, B.face(b))
     }
     val box = b.o.box
     ;; the ground below
@@ -33,10 +32,10 @@ var func B.active_update (b :Bad.Bouncing) {
     R.set_top(below, box.y + 31)
     val ground = !CO.free_of_statics(below, nil, false, CO.TILE_SOLID)
     if ground && (B.vy(b) >= 64.0) {
-        B.set_action(b, d ++ "-down")
+        B.set_action(b, B.faced(b, :down))
     }
     if !ground && ((b.anim.name ?? ("left-down")) || (b.anim.name ?? ("right-down"))) {
-        B.set_action(b, d)
+        B.set_action(b, B.face(b))
     }
     ;; left-right faux collision
     val off = if b.dir == :left => -1.0 => 1.0
@@ -63,7 +62,7 @@ var func B.collision_solid (b :Bad.Bouncing, bits, nx, ny) {
             ;; active (`STATE_ACTIVE`), as checked above
             val bounce = -B.vy(b) * 0.8
             B.set_vy(b, math.min(-450, bounce))
-            B.set_action(b, B.face(b) ++ "-up", 1)
+            B.set_action(b, B.faced(b, :up), 1)
         }
         bit.and(bits, O.HIT.TOP) != 0 => B.set_vy(b, 0)
         else => nil
@@ -82,7 +81,7 @@ var func B.collision_badguy (b :Bad.Bouncing, t, bits) {
 
 ;; `BouncingSnowball::collision_squished`
 var func B.collision_squished (b :Bad.Bouncing) {
-    B.set_action(b, "squished-" ++ B.face(b))
+    B.set_action(b, B.facing(b, :squished))
     B.kill_squished(b)
     true
 }

@@ -11,7 +11,7 @@ set B.BADGUYS.jumpy = [tag=:Bad.Jumpy, name="jumpy",
 ;; `Jumpy::Jumpy`
 var func B.init (b :Bad.Jumpy) {
     set b.ground_y = 0
-    B.set_action(b, B.face(b) ++ "-middle")
+    B.set_action(b, B.faced(b, :middle))
 }
 
 ;; `Jumpy::hit`
@@ -37,32 +37,32 @@ var func B.active_update (b :Bad.Jumpy) {
     val me = b.me
     emit @me :active_update
 }
-;; it moves, as a `BadGuy`, and faces the player: the name of its direction
+;; it moves, as a `BadGuy`, and faces the player
 func moved_facing (b) {
     B.bad_active_update(b)
     if P.is_alive() {
         B.set_dir(b, B.toward_player(b))
     }
-    B.face(b)
 }
 var task B.Phases (b :Bad.Jumpy) {
     ::dropped::
     watching :landed {
         loop {
             await :active_update
-            B.set_action(b, "editor-" ++ moved_facing(b))
+            moved_facing(b)
+            B.set_action(b, B.facing(b, :editor))
         }
     }
     ::jumping::
     loop {
         await :active_update
-        val d = moved_facing(b)
+        moved_facing(b)
         val y = b.o.box.y
         ifs {
-            y > b.ground_y => B.set_action(b, d ++ "-down")
-            y < (b.ground_y - 4) => B.set_action(b, d ++ "-up")
-            (y >= (b.ground_y - 4)) && (y < (b.ground_y - 2)) => B.set_action(b, d ++ "-middle")
-            else => B.set_action(b, d ++ "-down")
+            y > b.ground_y => B.set_action(b, B.faced(b, :down))
+            y < (b.ground_y - 4) => B.set_action(b, B.faced(b, :up))
+            (y >= (b.ground_y - 4)) && (y < (b.ground_y - 2)) => B.set_action(b, B.faced(b, :middle))
+            else => B.set_action(b, B.faced(b, :down))
         }
     }
 }
