@@ -159,3 +159,41 @@ and why.
 - **Done.** lang G17 (3ac27798): a label after a declaration that no
   `goto` reaches is no error. The two branches fold into one, `val e =
   await ...` then `::dying::` (lang pinned at ba98ce3f).
+
+## 12. The names of the actions of the sprites (atmos-deep, 2026-12-21)
+
+- **What.** The categories of the data are born as tags in the
+  converter (6dcfaa1). The actions of the sprites have names that
+  combine settings (`"small-walk-right"`, `"squished-left"`,
+  `"ticking-right"`), which the code builds with `++` from its parts
+  (`game/tuxdraw.atm`, the badguys' `set_action`) and looks up by name in
+  the sprite file.
+- **Options.** (a) Keep the names as texts, built with `++` and looked
+  up by name, as the original. (b) The converter writes the actions
+  nested by their parts (`acts@:small@:walk@:right`) and the code
+  indexes by the parts. (c) A tag per name (`:small.walk.right`), made
+  from the parts at run time.
+- **Choice.** (a), at every site.
+- **Why.** The author (2026-12-21): actions are combinations of
+  settings, not tags; nested tables where they fit, and a text built
+  with `++` where a flat key is needed (the original's names, a lookup
+  in a file), which is the case here: an action is found by its name in
+  the sprite file, a mirror or a clone action names another action by
+  text, and the names of Tux are not a full product of their parts (a
+  bonus lacks some actions; `"slidegrow"`, `"walljump"`, `"stone"` have
+  no direction or no prefix). (b) would rewrite the reader of the
+  sprites and every `set_action` for the same lookup; (c) is a name
+  built by code (T3).
+
+## 13. The names in the levels and the words of the scripts
+
+- **What.** `data.key` (a `to.tag(s, :name)`) stays for the names of
+  sectors and spawnpoints (`"main"`) and for the words that the scripts
+  pass (a control, a sequence).
+- **Options.** (a) Keep it where the word is compared. (b) The
+  converter writes them as tags too.
+- **Choice.** (a).
+- **Why.** A name of a sector or of a spawnpoint is a name searched in
+  the data (atmos-deep S4), not a category; the words of the scripts are
+  the arguments of Squirrel calls, written by `tools/squirrel.py`, which
+  does not know which argument of which call is a category.
