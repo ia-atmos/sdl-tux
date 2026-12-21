@@ -114,6 +114,29 @@ SCRIPTS = { 'script', 'init-script' }
 # `:ice.krosh`), where the word enters (atmos-deep, 2026-12-21).
 CATEGORIES = { 'alignment', 'direction', 'contents', 'type', 'sequence' }
 
+# The data of the object of a tile, a text in s-expressions inside the
+# tileset (`(object-data "(breakable #f) (sprite \"a.sprite\")")`): a
+# table of its fields (`[breakable = false, sprite = "a.sprite"]`), as
+# the level writes the same object (atmos-deep G4, 2026-12-21). Its
+# spacing is lost.
+OBJECT_DATA = 'object-data'
+
+def object_data_to_atm (text):
+    t = Tab()
+    for f in sexp_read(text):
+        assert len(f) == 2, ('object data', text)
+        t.map.append((name_to_atm(f[0]), scalar_to_atm(f[1])))
+    return t
+
+def object_data_text (fields):
+    def v (x):
+        if isinstance(x, bool):
+            return '#t' if x else '#f'
+        if isinstance(x, str):
+            return '"' + x + '"'
+        return atm_num(x)
+    return ' '.join('(%s %s)' % (k, v(x)) for k, x in fields)
+
 # Parents whose sublists are objects, by position, and not fields.
 # A `None` means all sublists, except the listed fields.
 OBJECTS = {
@@ -267,6 +290,8 @@ def script_to_atm (src, path):
 def field_to_atm (name, rest, ext, path):
     if len(rest) == 1 and is_text(rest[0]):
         return rest[0][1]
+    if (name == OBJECT_DATA) and len(rest) == 1 and isinstance(rest[0], str):
+        return object_data_to_atm(rest[0])
     if TRANSLATE[0] and (name in SCRIPTS) and ext in ('.stl', '.stwm') \
             and len(rest) == 1 and isinstance(rest[0], str):
         return script_to_atm(rest[0], path)
@@ -445,6 +470,8 @@ def obj_to_sexp (t):
     return [tag_to_sexp(t.tag)] + body_to_sexp(t)
 
 def field_to_sexp (k, v):
+    if (name_to_sexp(k) == OBJECT_DATA) and isinstance(v, Tab):
+        return [OBJECT_DATA, object_data_text([(name_to_sexp(a), x) for a, x in v.map])]
     if isinstance(v, Tab):
         return [name_to_sexp(k)] + body_to_sexp(v)
     if isinstance(v, Tag):
@@ -454,6 +481,8 @@ def field_to_sexp (k, v):
 # The original, with the accepted losses applied: the names with `-`,
 # the texts with no mark, and the fields before the objects.
 def normal (x):
+    if isinstance(x, list) and len(x) == 2 and x[0] == OBJECT_DATA and isinstance(x[1], str):
+        return [OBJECT_DATA, object_data_text([(f[0], f[1]) for f in sexp_read(x[1])])]
     if isinstance(x, list):
         head = x[0].replace('_', '-')
         rest = [ (v[1] if is_text(v) else v) for v in x[1:] ]

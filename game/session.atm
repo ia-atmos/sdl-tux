@@ -62,19 +62,6 @@ task Coin (life, objs, x, y) {
 ;; The bonus of the player, as in the original (`BonusType`).
 pin BONUS = [NONE=0, GROWUP=1, FIRE=2, ICE=3, AIR=4, EARTH=5]
 
-
-;; A field of the data of an object of a tile, a string of the original:
-;; `(sprite "images/x.sprite") (data 1)` -> "images/x.sprite", 1.
-func tile_field (s, key) {
-    val i = vector.find(s || "", "(" ++ key ++ " ")
-    if i == nil {
-        return nil
-    }
-    val j = vector.find(s, ")", i)
-    val v = s@(i + #key + 2, j)
-    if v@0 == '"' => ("" ++ v@(1, #v - 1)) => (to.number(v) || ("" ++ v))
-}
-
 ;; The contents of a bonus block by the data of its tile
 ;; (`get_content_by_data`); an invalid one is a coin.
 pin BONUS_DATA = [:coin, :coin, :firegrow, :star, :1up, :icegrow,
@@ -563,9 +550,10 @@ func bonus_of_level (o) {
 
 ;; A bonus block of a tile, as its data gives it.
 func bonus_of_tile (d) {
-    [contents=BONUS_DATA@(tile_field(d, "data") || 0) || :coin, hits=1,
-     sprite=tile_field(d, "sprite") || "images/objects/bonus_block/bonusblock.sprite",
-     h=if tile_field(d, "sprite") => 32.1 => 32]
+    val o = d || []
+    [contents=BONUS_DATA@(o.data || 0) || :coin, hits=1,
+     sprite=o.sprite || "images/objects/bonus_block/bonusblock.sprite",
+     h=if o.sprite => 32.1 => 32]
 }
 
 ;; A brick of a level, as its fields give it.
@@ -576,9 +564,9 @@ func brick_of_level (o) {
 
 ;; A brick of a tile, as its data gives it.
 func brick_of_tile (d) {
-    val spr = tile_field(d, "sprite")
-    [breakable=(tile_field(d, "breakable") !? ("#f")),
-     sprite=spr || "images/objects/bonus_block/brick.sprite", h=if spr => 32.1 => 32]
+    val o = d || []
+    [breakable=(o.breakable != false),
+     sprite=o.sprite || "images/objects/bonus_block/brick.sprite", h=if o.sprite => 32.1 => 32]
 }
 
 ;; The player, as the scripts see it (`Player::register_class`). Each

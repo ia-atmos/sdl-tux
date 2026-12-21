@@ -35,7 +35,7 @@ func find (d, name) {
 func action (d, name, hit, fps, loops, loop_frame, family) {
     val n = if hit => #hit => 0
     val a = [
-        name=name, family=family || ("::" ++ name),
+        name=name, family=family,           ;; nil: its own name (the default)
         xo=0.0, yo=0.0, hw=0.0, hh=0.0,
         fps=if fps != nil => (fps * 1.0) => 10.0,
         loops=if loops != nil => loops => -1, custom=(loops != nil),
@@ -88,8 +88,8 @@ func mirror (d, a, other) {
     if a.fps == 0 {
         set a.fps = src.fps
     }
-    if (a.family ?? ("::" ++ a.name)) {
-        set a.family = src.family
+    if a.family == nil {
+        set a.family = src.family || src.name
     }
     true
 }
@@ -101,11 +101,11 @@ func clone (d, a, other) {
     if !src {
         return false
     }
-    val own = (a.family ?? ("::" ++ a.name))
+    val own = a.family == nil
     set a.xo, a.yo, a.hw, a.hh, a.fps = src.xo, src.yo, src.hw, src.hh, src.fps
     set a.loops, a.custom, a.loop_frame, a.frames = src.loops, src.custom, src.loop_frame, src.frames
     if own {
-        set a.family = src.family
+        set a.family = src.family || src.name
     }
     true
 }
@@ -187,7 +187,7 @@ func set_action (s, name, loops) {
     }
     ;; the loops of the new action, if it has them, over the parameter
     set s.loops = if a.custom => a.loops => loops
-    if !cur || (cur.family !? a.family) {
+    if !cur || ((cur.family || cur.name) !? (a.family || a.name)) {
         set s.frame, s.idx = 0.0, 0
     }
     set s.act = a
